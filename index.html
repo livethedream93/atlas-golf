@@ -1861,4 +1861,543 @@ document.querySelector('footer').textContent =
   'ATLAS GOLF V5.0 - DIGITAL SCORECARD | Experimental';
 
 // END ATLAS GOLF V5
+
+
+// ATLAS GOLF V6 - PROFESSIONAL INTERFACE
+
+const atlasStyle = document.createElement('style');
+
+atlasStyle.textContent = `
+
+main {
+
+  padding-bottom: 125px;
+
+}
+
+[hidden] {
+
+  display: none !important;
+
+}
+
+#atlasNavigation {
+
+  position: fixed;
+
+  bottom: 0;
+
+  left: 0;
+
+  right: 0;
+
+  z-index: 1000;
+
+  background: #10291f;
+
+  border-top: 1px solid #355849;
+
+  padding: 8px 5px;
+
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+
+  display: flex;
+
+  justify-content: center;
+
+  box-shadow: 0 -5px 25px rgba(0,0,0,.25);
+
+}
+
+.atlasTab {
+
+  flex: 1;
+
+  max-width: 100px;
+
+  background: transparent;
+
+  color: #b5cdbf;
+
+  padding: 10px 2px;
+
+  font-size: 12px;
+
+  border-radius: 12px;
+
+}
+
+.atlasTab.active {
+
+  background: #355849;
+
+  color: #a7edb8;
+
+}
+
+.atlasTabIcon {
+
+  display: block;
+
+  font-size: 24px;
+
+  margin-bottom: 5px;
+
+}
+
+#atlasScreenTitle {
+
+  font-size: 15px;
+
+  letter-spacing: 2px;
+
+  color: #a7edb8;
+
+  margin: 20px 0 0;
+
+}
+
+#atlasModeMessage {
+
+  padding: 25px;
+
+  line-height: 1.6;
+
+}
+
+#atlasQuickMode {
+
+  display: flex;
+
+  gap: 8px;
+
+  margin-top: 12px;
+
+}
+
+#atlasQuickMode button {
+
+  flex: 1;
+
+  font-size: 13px;
+
+  padding: 12px 5px;
+
+}
+
+#atlasTrackingBadge {
+
+  background: #355849;
+
+  padding: 10px;
+
+  border-radius: 10px;
+
+  margin: 10px 0;
+
+  font-size: 14px;
+
+}
+
+input, select {
+
+  font-size: 17px;
+
+}
+
+`;
+
+document.head.append(atlasStyle);
+
+const holePanel =
+
+  $('hole').closest('section');
+
+const distancePanel =
+
+  $('distance').closest('section');
+
+const gpsStatsPanel =
+
+  $('accuracy').closest('section');
+
+const gpsControls = [
+
+  $('live'),
+
+  $('demo'),
+
+  $('stop'),
+
+  $('status')
+
+];
+
+let atlasTab = 'gps';
+
+const screenTitle =
+
+  document.createElement('h2');
+
+screenTitle.id = 'atlasScreenTitle';
+
+holePanel.after(screenTitle);
+
+const modeMessage =
+
+  document.createElement('section');
+
+modeMessage.id = 'atlasModeMessage';
+
+screenTitle.after(modeMessage);
+
+const trackingBadge =
+
+  document.createElement('div');
+
+trackingBadge.id = 'atlasTrackingBadge';
+
+trackingBadge.hidden = true;
+
+holePanel.after(trackingBadge);
+
+const quickMode =
+
+  document.createElement('div');
+
+quickMode.id = 'atlasQuickMode';
+
+quickMode.append(
+
+  $('medalMode'),
+
+  $('caddieMode')
+
+);
+
+modePanel.insertBefore(
+
+  quickMode,
+
+  $('playingModeInfo')
+
+);
+
+modePanel.style.padding = '12px';
+
+const atlasNavigation =
+
+  document.createElement('div');
+
+atlasNavigation.id = 'atlasNavigation';
+
+const atlasTabs = [
+
+  ['gps','⌖','GPS'],
+
+  ['caddie','↗','Caddie'],
+
+  ['shots','◎','Shots'],
+
+  ['score','▤','Score'],
+
+  ['stats','▥','Stats']
+
+];
+
+atlasTabs.forEach(([id,icon,label])=>{
+
+  const button =
+
+    document.createElement('button');
+
+  button.className = 'atlasTab';
+
+  button.dataset.tab = id;
+
+  button.innerHTML = `
+
+  <span class="atlasTabIcon">${icon}</span>
+
+  ${label}
+
+  `;
+
+  button.onclick = ()=>{
+
+    atlasTab = id;
+
+    updateAtlasScreen();
+
+    window.scrollTo(0,0);
+
+  };
+
+  atlasNavigation.append(button);
+
+});
+
+document.body.append(atlasNavigation);
+
+function updateAtlasScreen(){
+
+  const gps = atlasTab==='gps';
+
+  const caddie = atlasTab==='caddie';
+
+  const shots = atlasTab==='shots';
+
+  const score = atlasTab==='score';
+
+  const stats = atlasTab==='stats';
+
+  distancePanel.hidden = !gps;
+
+  gpsStatsPanel.hidden = !gps;
+
+  gpsControls.forEach(element=>{
+
+    element.hidden = !gps;
+
+  });
+
+  windPanel.hidden =
+
+    !(caddie && caddieEnabled);
+
+  caddiePanel.hidden =
+
+    !(caddie && caddieEnabled);
+
+  bagPanel.hidden =
+
+    !(caddie && caddieEnabled);
+
+  shotPanel.hidden =
+
+    !(shots && caddieEnabled);
+
+  scorePanel.hidden = !score;
+
+  statsPanel.hidden =
+
+    !(stats && caddieEnabled);
+
+  historyPanel.hidden = !stats;
+
+  const titles = {
+
+    gps:'GPS RANGEFINDER',
+
+    caddie:'DIGITAL CADDIE',
+
+    shots:'SHOT INTELLIGENCE',
+
+    score:'DIGITAL SCORECARD',
+
+    stats:'MY PERFORMANCE'
+
+  };
+
+  screenTitle.textContent =
+
+    titles[atlasTab];
+
+  modeMessage.hidden = true;
+
+  if(!caddieEnabled && (caddie || shots)){
+
+    modeMessage.hidden = false;
+
+    modeMessage.innerHTML = `
+
+    <h2>Medal Mode Active</h2>
+
+    <p>This feature is disabled during Medal Mode.</p>
+
+    <small>Switch to Caddie Mode for practice rounds.</small>
+
+    `;
+
+  }
+
+  if(shots && caddieEnabled &&
+
+    mode!=='live'){
+
+    modeMessage.hidden = false;
+
+    modeMessage.innerHTML = `
+
+    <p>Live GPS is required to record shots.</p>
+
+    <button class="full" id="quickStartGPS">
+
+    Start Live GPS
+
+    </button>
+
+    `;
+
+    $('quickStartGPS').onclick = ()=>{
+
+      $('live').click();
+
+      updateAtlasScreen();
+
+    };
+
+  }
+
+  document.querySelectorAll(
+
+    '.atlasTab'
+
+  ).forEach(button=>{
+
+    const selected =
+
+      button.dataset.tab===atlasTab;
+
+    button.classList.toggle(
+
+      'active',selected
+
+    );
+
+    button.setAttribute(
+
+      'aria-pressed',
+
+      String(selected)
+
+    );
+
+  });
+
+}
+
+const v5PlayingMode = setPlayingMode;
+
+setPlayingMode = function(enabled){
+
+  v5PlayingMode(enabled);
+
+  updateAtlasScreen();
+
+};
+
+const v5Render = render;
+
+render = function(){
+
+  v5Render();
+
+  updateAtlasScreen();
+
+};
+
+function updateTrackingBadge(){
+
+  trackingBadge.hidden =
+
+    !activeShot || !caddieEnabled;
+
+  if(activeShot && caddieEnabled){
+
+    trackingBadge.textContent =
+
+      'Tracking '+activeShot.club+
+
+      ' · '+$('shotDistance').textContent+
+
+      ' yd';
+
+  }
+
+}
+
+setInterval(updateTrackingBadge,1000);
+
+// Keep scorecard and GPS hole navigation aligned
+
+$('prev').onclick = ()=>{
+
+  if(currentRound){
+
+    scoreIndex = Math.max(
+
+      0,scoreIndex-1
+
+    );
+
+    loadScoreHole();
+
+    saveRounds();
+
+  } else {
+
+    i = Math.max(0,i-1);
+
+    render();
+
+  }
+
+};
+
+$('next').onclick = ()=>{
+
+  if(currentRound){
+
+    scoreIndex = Math.min(
+
+      currentRound.length-1,
+
+      scoreIndex+1
+
+    );
+
+    loadScoreHole();
+
+    saveRounds();
+
+  } else {
+
+    i = Math.min(17,i+1);
+
+    render();
+
+  }
+
+};
+
+const v6LoadScoreHole = loadScoreHole;
+
+loadScoreHole = function(){
+
+  v6LoadScoreHole();
+
+  if(currentRound){
+
+    $('prev').disabled =
+
+      scoreIndex===0;
+
+    $('next').disabled =
+
+      scoreIndex===currentRound.length-1;
+
+  }
+
+};
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V6.0 - PROFESSIONAL INTERFACE';
+
+updateAtlasScreen();
+
+updateTrackingBadge();
+
+// END ATLAS GOLF V6
 </script></body></html>
