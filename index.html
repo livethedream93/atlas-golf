@@ -162,4 +162,429 @@ document.querySelector('footer').textContent =
 loadAtlasWind();
 
 setInterval(loadAtlasWind,600000);
+// ATLAS GOLF V3 - DIGITAL CADDIE
+
+let caddieEnabled = false;
+
+let bag = {};
+
+try {
+
+  bag = JSON.parse(localStorage.getItem('atlasBag')) || {};
+
+} catch(e) {
+
+  bag = {};
+
+}
+
+const clubs = [
+
+  'Driver','3 Wood','5 Wood','7 Wood',
+
+  '3 Hybrid','4 Hybrid','5 Hybrid',
+
+  '3 Iron','4 Iron','5 Iron','6 Iron',
+
+  '7 Iron','8 Iron','9 Iron',
+
+  'PW','GW','SW','LW'
+
+];
+
+const modePanel = document.createElement('section');
+
+modePanel.innerHTML = `
+
+<small>PLAYING MODE</small>
+
+<button class="full" id="medalMode">MEDAL MODE</button>
+
+<button class="full secondary" id="caddieMode">CADDIE MODE</button>
+
+<small id="playingModeInfo"></small>
+
+`;
+
+document.querySelector('main > section').before(modePanel);
+
+const caddiePanel = document.createElement('section');
+
+caddiePanel.innerHTML = `
+
+<small>DIGITAL CADDIE</small>
+
+<div id="playingDistance" style="font-size:65px;font-weight:bold;color:#a7edb8">--</div>
+
+<small>ESTIMATED PLAYING YARDS</small>
+
+<p id="windAdjustment"></p>
+
+<p id="elevationAdjustment"></p>
+
+<hr style="opacity:0.2">
+
+<small>SUGGESTED CLUB</small>
+
+<h2 id="clubSuggestion">--</h2>
+
+<p id="aimAdvice"></p>
+
+<small id="caddieNote"></small>
+
+`;
+
+windPanel.after(caddiePanel);
+
+const bagPanel = document.createElement('section');
+
+bagPanel.innerHTML = `
+
+<small>PERSONAL CLUB DISTANCES</small>
+
+<button class="full secondary" id="openBag">My Bag</button>
+
+<div id="bagEditor" hidden>
+
+<p>Enter your normal carry distances in yards. Leave unused clubs blank.</p>
+
+<div id="clubInputs"></div>
+
+<button class="full" id="saveBag">Save My Bag</button>
+
+<p id="bagStatus"></p>
+
+</div>
+
+`;
+
+caddiePanel.after(bagPanel);
+
+clubs.forEach((club,index)=>{
+
+  const row = document.createElement('div');
+
+  row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:10px';
+
+  const label = document.createElement('label');
+
+  label.textContent = club;
+
+  label.htmlFor = 'club'+index;
+
+  const input = document.createElement('input');
+
+  input.id = 'club'+index;
+
+  input.type = 'number';
+
+  input.inputMode = 'numeric';
+
+  input.min = 1;
+
+  input.max = 400;
+
+  input.placeholder = 'Yards';
+
+  input.value = bag[club] || '';
+
+  input.style.cssText = 'width:100px;padding:10px;border-radius:8px;border:0;font-size:18px';
+
+  row.append(label,input);
+
+  $('clubInputs').append(row);
+
+});
+
+$('openBag').onclick = ()=>{
+
+  $('bagEditor').hidden = !$('bagEditor').hidden;
+
+};
+
+$('saveBag').onclick = ()=>{
+
+  bag = {};
+
+  clubs.forEach((club,index)=>{
+
+    const value = Number($('club'+index).value);
+
+    if(value>0 && value<=400) bag[club]=value;
+
+  });
+
+  try {
+
+    localStorage.setItem('atlasBag',JSON.stringify(bag));
+
+    $('bagStatus').textContent = 'Your bag has been saved!';
+
+    $('bagEditor').hidden = true;
+
+  } catch(e) {
+
+    $('bagStatus').textContent = 'Saved for this session only.';
+
+  }
+
+  updateCaddie();
+
+};
+
+function signedYards(n){
+
+  return (n>0?'+':'')+Math.round(n)+' yd';
+
+}
+
+function updateCaddie(){
+
+  if(!caddieEnabled) return;
+
+  const h = holes[i%9];
+
+  const distance = Number($('distance').textContent);
+
+  $('playingDistance').textContent = '--';
+
+  $('clubSuggestion').textContent = '--';
+
+  $('windAdjustment').textContent = '';
+
+  $('elevationAdjustment').textContent = '';
+
+  $('aimAdvice').textContent = '';
+
+  $('caddieNote').textContent = '';
+
+  if(!Number.isFinite(distance)){
+
+    $('caddieNote').textContent = 'Start GPS or Demo Mode.';
+
+    return;
+
+  }
+
+  if(mode==='live' && distance>600){
+
+    $('caddieNote').textContent = 'Too far from green for a club recommendation.';
+
+    return;
+
+  }
+
+  if(mode==='live' && pos && pos.accuracy>15){
+
+    $('caddieNote').textContent = 'GPS accuracy too low for reliable advice.';
+
+    return;
+
+  }
+
+  if(!atlasWind){
+
+    $('caddieNote').textContent = 'Wind forecast unavailable. Refresh wind.';
+
+    return;
+
+  }
+
+  const a = mode==='live' && pos ? pos.latitude : lat(h[4]);
+
+  const b = mode==='live' && pos ? pos.longitude : lon(h[5]);
+
+  const bearing = windBearing(a,b,lat(h[7]),lon(h[8]));
+
+  const angle = rad(atlasWind.wind_direction_10m-bearing);
+
+  const head = atlasWind.wind_speed_10m*Math.cos(angle);
+
+  const cross = atlasWind.wind_speed_10m*Math.sin(angle);
+
+  const windFactor = head>=0 ? 0.01 : 0.005;
+
+  const windYards = Math.max(
+
+    -distance*0.25,
+
+    Math.min(distance*0.40,distance*head*windFactor)
+
+  );
+
+  let elevationYards = 0;
+
+  let elevationAvailable = false;
+
+  if(mode==='demo'){
+
+    elevationYards = (h[9]-h[6])/0.9144;
+
+    elevationAvailable = true;
+
+  }
+
+  if(mode==='live' && pos){
+
+    const teeDistance = yards(
+
+      pos.latitude,pos.longitude,
+
+      lat(h[4]),lon(h[5])
+
+    );
+
+    if(teeDistance<=10){
+
+      elevationYards = (h[9]-h[6])/0.9144;
+
+      elevationAvailable = true;
+
+    }
+
+  }
+
+  const playing = Math.max(
+
+    0,Math.round(distance+windYards+elevationYards)
+
+  );
+
+  $('playingDistance').textContent = playing;
+
+  $('windAdjustment').textContent =
+
+    'Wind adjustment: '+signedYards(windYards);
+
+  $('elevationAdjustment').textContent =
+
+    elevationAvailable
+
+    ? 'Elevation adjustment: '+signedYards(elevationYards)
+
+    : 'Elevation unavailable at current position';
+
+  const entries = Object.entries(bag);
+
+  if(distance<30){
+
+    $('clubSuggestion').textContent = 'Short game';
+
+  } else if(entries.length===0){
+
+    $('clubSuggestion').textContent = 'Set up My Bag';
+
+  } else {
+
+    entries.sort((a,b)=>
+
+      Math.abs(a[1]-playing)-Math.abs(b[1]-playing)
+
+    );
+
+    const longest = Math.max(...entries.map(x=>x[1]));
+
+    $('clubSuggestion').textContent =
+
+      playing>longest+10
+
+      ? 'Beyond normal carry range'
+
+      : entries[0][0]+' · '+entries[0][1]+' yd';
+
+  }
+
+  $('aimAdvice').textContent =
+
+    Math.abs(cross)<3
+
+    ? 'Minimal crosswind'
+
+    : cross>0
+
+      ? 'Consider aiming RIGHT'
+
+      : 'Consider aiming LEFT';
+
+  $('caddieNote').textContent =
+
+    'Experimental estimate. Check actual conditions, hazards and lie.';
+
+  if(!elevationAvailable){
+
+    $('caddieNote').textContent += ' Wind-only estimate.';
+
+  }
+
+}
+
+function setPlayingMode(enabled){
+
+  caddieEnabled = enabled;
+
+  windPanel.hidden = !enabled;
+
+  caddiePanel.hidden = !enabled;
+
+  bagPanel.hidden = !enabled;
+
+  $('elevation').parentElement.style.display =
+
+    enabled ? '' : 'none';
+
+  $('medalMode').className =
+
+    enabled ? 'full secondary' : 'full';
+
+  $('caddieMode').className =
+
+    enabled ? 'full' : 'full secondary';
+
+  $('playingModeInfo').textContent =
+
+    enabled
+
+    ? 'Practice mode - all assistance enabled'
+
+    : 'Distance only - check competition local rules';
+
+  updateCaddie();
+
+}
+
+$('medalMode').onclick = ()=>setPlayingMode(false);
+
+$('caddieMode').onclick = ()=>setPlayingMode(true);
+
+const v2Render = render;
+
+render = function(){
+
+  v2Render();
+
+  updateCaddie();
+
+};
+
+const v2LoadWind = loadAtlasWind;
+
+loadAtlasWind = async function(){
+
+  await v2LoadWind();
+
+  updateCaddie();
+
+};
+
+$('refreshWind').onclick = loadAtlasWind;
+
+setInterval(updateCaddie,2000);
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V3.0 - DIGITAL CADDIE | Experimental';
+
+setPlayingMode(false);
+
+// END ATLAS GOLF V3
 </script></body></html>
