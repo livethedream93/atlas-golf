@@ -2400,4 +2400,643 @@ updateAtlasScreen();
 updateTrackingBadge();
 
 // END ATLAS GOLF V6
+
+
+// ATLAS GOLF V6.1 - DATA PROTECTION
+
+const atlasVersion = '6.1';
+
+const settingsPanel = document.createElement('section');
+
+settingsPanel.innerHTML = `
+
+<small>ATLAS GOLF SETTINGS</small>
+
+<h2>My Data</h2>
+
+<p>Protect your personal golf statistics.</p>
+
+<div id="backupSummary"></div>
+
+<button class="full" id="exportAtlas">
+
+Export Backup
+
+</button>
+
+<button class="full secondary" id="importAtlas">
+
+Restore Backup
+
+</button>
+
+<input type="file" id="atlasBackupFile"
+
+accept=".json,application/json" hidden>
+
+<p id="backupStatus" role="status"></p>
+
+<hr style="opacity:0.2">
+
+<h2>Software Updates</h2>
+
+<p>Installed version: V6.1</p>
+
+<button class="full" id="checkAtlasUpdate">
+
+Check for Updates
+
+</button>
+
+<button class="full secondary" id="refreshAtlas">
+
+Refresh App
+
+</button>
+
+<p id="atlasUpdateStatus" role="status"></p>
+
+<hr style="opacity:0.2">
+
+<h2>About Atlas Golf</h2>
+
+<p>Built for golfers at Innellan Golf Club.</p>
+
+<small>
+
+GPS distances, weather forecasts and club
+
+recommendations are experimental.
+
+</small>
+
+<p><small>
+
+Your personal golf data is stored on this device.
+
+Keep regular backups.
+
+</small></p>
+
+`;
+
+historyPanel.after(settingsPanel);
+
+const settingsButton =
+
+  document.createElement('button');
+
+settingsButton.className = 'atlasTab';
+
+settingsButton.dataset.tab = 'settings';
+
+settingsButton.innerHTML = `
+
+<span class="atlasTabIcon">⚙</span>
+
+Settings
+
+`;
+
+settingsButton.onclick = ()=>{
+
+  atlasTab = 'settings';
+
+  updateAtlasScreen();
+
+  window.scrollTo(0,0);
+
+};
+
+atlasNavigation.append(settingsButton);
+
+function updateBackupSummary(){
+
+  $('backupSummary').innerHTML = `
+
+  <p>Clubs configured: ${Object.keys(bag).length}</p>
+
+  <p>Shots recorded: ${shotHistory.length}</p>
+
+  <p>Completed rounds: ${roundHistory.length}</p>
+
+  <p>Unfinished round: ${currentRound?'Yes':'No'}</p>
+
+  `;
+
+}
+
+function createAtlasBackup(){
+
+  return {
+
+    app:'Atlas Golf',
+
+    version:atlasVersion,
+
+    schema:1,
+
+    exported:new Date().toISOString(),
+
+    bag:bag,
+
+    shots:shotHistory,
+
+    rounds:roundHistory,
+
+    currentRound:currentRound
+
+  };
+
+}
+
+$('exportAtlas').onclick = async ()=>{
+
+  try {
+
+    const backup = createAtlasBackup();
+
+    const filename =
+
+      'Atlas-Golf-Backup-'+
+
+      new Date().toISOString().slice(0,10)+
+
+      '.json';
+
+    const file = new File(
+
+      [JSON.stringify(backup,null,2)],
+
+      filename,
+
+      {type:'application/json'}
+
+    );
+
+    if(navigator.canShare &&
+
+      navigator.canShare({files:[file]})){
+
+      await navigator.share({
+
+        files:[file],
+
+        title:'Atlas Golf Backup'
+
+      });
+
+      $('backupStatus').textContent =
+
+        'Check that your backup was saved in Files.';
+
+    } else {
+
+      const url = URL.createObjectURL(file);
+
+      const link = document.createElement('a');
+
+      link.href = url;
+
+      link.download = filename;
+
+      document.body.append(link);
+
+      link.click();
+
+      link.remove();
+
+      setTimeout(()=>{
+
+        URL.revokeObjectURL(url);
+
+      },30000);
+
+      $('backupStatus').textContent =
+
+        'Backup download requested. Check Files.';
+
+    }
+
+  } catch(e){
+
+    $('backupStatus').textContent =
+
+      'Backup cancelled or unavailable.';
+
+  }
+
+};
+
+$('importAtlas').onclick = ()=>{
+
+  $('atlasBackupFile').value = '';
+
+  $('atlasBackupFile').click();
+
+};
+
+function validAtlasRound(r){
+
+  if(!r || typeof r!=='object') return false;
+
+  if(![9,18].includes(r.length)) return false;
+
+  if(!Number.isInteger(r.handicap) ||
+
+    r.handicap < -10 ||
+
+    r.handicap > 54) return false;
+
+  if(typeof r.id!=='string' ||
+
+    !Number.isFinite(Date.parse(r.date))) return false;
+
+  if(!r.scores ||
+
+    typeof r.scores!=='object' ||
+
+    Array.isArray(r.scores)) return false;
+
+  if(!Number.isInteger(r.index) ||
+
+    r.index<0 || r.index>=r.length) return false;
+
+  return Object.entries(r.scores).every(([k,s])=>{
+
+    const n = Number(k);
+
+    if(!Number.isInteger(n) ||
+
+      n<0 || n>=r.length ||
+
+      String(n)!==k || !s) return false;
+
+    return Number.isInteger(s.gross) &&
+
+      s.gross>=1 && s.gross<=30 &&
+
+      Number.isInteger(s.net) &&
+
+      Number.isInteger(s.points) &&
+
+      s.points>=0 &&
+
+      s.par===holes[n%9][2] &&
+
+      Number.isInteger(s.putts) &&
+
+      s.putts>=0 && s.putts<=s.gross &&
+
+      typeof s.gir==='boolean' &&
+
+      ['', 'Hit','Left','Right','Other'].includes(s.fairway);
+
+  });
+
+}
+
+function validAtlasBackup(data){
+
+  if(!data ||
+
+    data.app!=='Atlas Golf' ||
+
+    data.schema!==1) return false;
+
+  if(!data.bag ||
+
+    typeof data.bag!=='object' ||
+
+    Array.isArray(data.bag)) return false;
+
+  const validBag = Object.entries(data.bag)
+
+    .every(([club,distance])=>
+
+      clubs.includes(club) &&
+
+      Number.isFinite(distance) &&
+
+      distance>0 && distance<=400
+
+    );
+
+  if(!validBag) return false;
+
+  if(!Array.isArray(data.shots) ||
+
+    !Array.isArray(data.rounds)) return false;
+
+  const validShots = data.shots.every(s=>
+
+    s &&
+
+    typeof s.id==='string' &&
+
+    clubs.includes(s.club) &&
+
+    Number.isInteger(s.distance) &&
+
+    s.distance>=15 && s.distance<=400 &&
+
+    Number.isInteger(s.hole) &&
+
+    s.hole>=1 && s.hole<=18 &&
+
+    Number.isFinite(Date.parse(s.date))
+
+  );
+
+  if(!validShots) return false;
+
+  if(!data.rounds.every(r=>
+
+    validAtlasRound(r) &&
+
+    Object.keys(r.scores).length===r.length
+
+  )) return false;
+
+  return data.currentRound===null ||
+
+    validAtlasRound(data.currentRound);
+
+}
+
+$('atlasBackupFile').onchange = async ()=>{
+
+  const file = $('atlasBackupFile').files[0];
+
+  if(!file) return;
+
+  if(file.size>5000000){
+
+    $('backupStatus').textContent =
+
+      'Backup file is too large.';
+
+    return;
+
+  }
+
+  try {
+
+    const data = JSON.parse(await file.text());
+
+    if(!validAtlasBackup(data)){
+
+      $('backupStatus').textContent =
+
+        'Invalid or unsupported Atlas Golf backup.';
+
+      return;
+
+    }
+
+    if(!confirm(
+
+      'Restore this backup? It will replace your current clubs, shots and rounds. Export your existing data first if needed.'
+
+    )) return;
+
+    const values = {
+
+      atlasBag:JSON.stringify(data.bag),
+
+      atlasShots:JSON.stringify(data.shots),
+
+      atlasRounds:JSON.stringify(data.rounds),
+
+      atlasCurrentRound:JSON.stringify(data.currentRound)
+
+    };
+
+    const previous = {};
+
+    Object.keys(values).forEach(key=>{
+
+      previous[key] = localStorage.getItem(key);
+
+    });
+
+    try {
+
+      Object.entries(values).forEach(([key,value])=>{
+
+        localStorage.setItem(key,value);
+
+      });
+
+    } catch(error){
+
+      Object.entries(previous).forEach(([key,value])=>{
+
+        if(value===null){
+
+          localStorage.removeItem(key);
+
+        } else {
+
+          localStorage.setItem(key,value);
+
+        }
+
+      });
+
+      throw error;
+
+    }
+
+    bag = data.bag;
+
+    shotHistory = data.shots;
+
+    roundHistory = data.rounds;
+
+    currentRound = data.currentRound;
+
+    activeShot = null;
+
+    $('shotDistance').textContent = '0';
+
+    clubs.forEach((club,index)=>{
+
+      $('club'+index).value = bag[club] || '';
+
+    });
+
+    renderShotStats();
+
+    renderRoundHistory();
+
+    showRound();
+
+    updateCaddie();
+
+    updateShotTracker();
+
+    updateTrackingBadge();
+
+    updateBackupSummary();
+
+    $('backupStatus').textContent =
+
+      'Backup restored successfully!';
+
+  } catch(e){
+
+    $('backupStatus').textContent =
+
+      'Unable to restore backup. Check file and storage.';
+
+  }
+
+};
+
+$('checkAtlasUpdate').onclick = async ()=>{
+
+  $('atlasUpdateStatus').textContent =
+
+    'Checking for updates...';
+
+  try {
+
+    const url = new URL(
+
+      'index.html',
+
+      window.location.href
+
+    );
+
+    url.searchParams.set(
+
+      'updateCheck',Date.now()
+
+    );
+
+    const response = await fetch(
+
+      url.href,{cache:'no-store'}
+
+    );
+
+    if(!response.ok) throw new Error();
+
+    const source = await response.text();
+
+    const match = source.match(
+
+      /const atlasVersion\s*=\s*['"]([0-9.]+)['"]/
+
+    );
+
+    if(!match){
+
+      $('atlasUpdateStatus').textContent =
+
+        'Published version could not be identified.';
+
+      return;
+
+    }
+
+    const remoteVersion = match[1];
+
+    const remote = remoteVersion.split('.').map(Number);
+
+    const local = atlasVersion.split('.').map(Number);
+
+    let newer = false;
+
+    for(let n=0;n<Math.max(remote.length,local.length);n++){
+
+      const a = remote[n]||0;
+
+      const b = local[n]||0;
+
+      if(a!==b){
+
+        newer = a>b;
+
+        break;
+
+      }
+
+    }
+
+    $('atlasUpdateStatus').textContent =
+
+      newer
+
+      ? 'V'+remoteVersion+' available! Tap Refresh App.'
+
+      : 'No newer version found.';
+
+  } catch(e){
+
+    $('atlasUpdateStatus').textContent =
+
+      'Unable to check. Check your internet connection.';
+
+  }
+
+};
+
+$('refreshAtlas').onclick = ()=>{
+
+  if(activeShot){
+
+    alert('Finish or cancel your active shot first.');
+
+    return;
+
+  }
+
+  if(!confirm(
+
+    'Refresh Atlas Golf? Save any unfinished hole edits first.'
+
+  )) return;
+
+  const url = new URL(window.location.href);
+
+  url.searchParams.set(
+
+    'refresh',Date.now()
+
+  );
+
+  window.location.replace(url.href);
+
+};
+
+const v61Screen = updateAtlasScreen;
+
+updateAtlasScreen = function(){
+
+  v61Screen();
+
+  settingsPanel.hidden =
+
+    atlasTab!=='settings';
+
+  if(atlasTab==='settings'){
+
+    screenTitle.textContent = 'SETTINGS';
+
+    updateBackupSummary();
+
+  }
+
+};
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V6.1 - DATA PROTECTION';
+
+updateAtlasScreen();
+
+// END ATLAS GOLF V6.1
 </script></body></html>
