@@ -3039,4 +3039,539 @@ document.querySelector('footer').textContent =
 updateAtlasScreen();
 
 // END ATLAS GOLF V6.1
+
+
+ 
+
+// ATLAS GOLF V7 - INTERACTIVE COURSE MAP
+
+const mapPanel = document.createElement('section');
+
+mapPanel.innerHTML = `
+
+<small>INTERACTIVE COURSE MAP</small>
+
+<h2 id="mapHoleTitle"></h2>
+
+<div id="mapUnavailable" hidden>
+
+<p>This hole has not been mapped yet.</p>
+
+<small>Hole 1 and 10 are currently available.</small>
+
+</div>
+
+<div id="mapContent">
+
+<svg id="atlasCourseMap"
+
+viewBox="0 0 300 440"
+
+style="width:100%;background:#10291f;border-radius:15px;touch-action:manipulation">
+
+<rect width="300" height="440" fill="#294735"/>
+
+<path d="M110 402 Q70 365 100 300
+
+Q125 235 118 180 Q130 110 115 65
+
+Q150 12 185 65 Q210 120 182 180
+
+Q175 240 190 300 Q175 365 185 402 Z"
+
+fill="#64895a" stroke="#8baa76" stroke-width="2"/>
+
+<path d="M132 375 Q108 320 135 260
+
+Q155 205 140 155 L138 85
+
+Q150 60 165 85 L165 155
+
+Q180 220 157 280 L168 375 Z"
+
+fill="#91b579"/>
+
+<ellipse cx="150" cy="50" rx="27" ry="22"
+
+fill="#b3d7a1" stroke="#d9efcd" stroke-width="2"/>
+
+<rect x="136" y="381" width="28" height="18"
+
+rx="4" fill="#c7dab4"/>
+
+<path d="M195 12 L199 48 L193 82 L185 100"
+
+stroke="#ffbd79" stroke-width="4"
+
+stroke-dasharray="6 4" fill="none"/>
+
+<text x="210" y="55" fill="#ffdfb7"
+
+font-size="11">OOB</text>
+
+<path d="M150 50 V26 L168 32 L150 38"
+
+stroke="white" stroke-width="2" fill="white"/>
+
+<text x="150" y="423" fill="white"
+
+font-size="12" text-anchor="middle">MEDAL TEE</text>
+
+<line id="mapTargetLine" stroke="white"
+
+stroke-width="2" stroke-dasharray="5 5"
+
+visibility="hidden"/>
+
+<line id="mapGreenLine" stroke="#e9db92"
+
+stroke-width="2" stroke-dasharray="5 5"
+
+visibility="hidden"/>
+
+<circle id="mapTarget" r="7" fill="white"
+
+stroke="#10291f" stroke-width="2"
+
+visibility="hidden"/>
+
+<circle id="mapPlayer" r="9" fill="#329aff"
+
+stroke="white" stroke-width="3"
+
+visibility="hidden"/>
+
+</svg>
+
+<p style="font-size:13px">
+
+🔵 Your position · ⚪ Target
+
+</p>
+
+<small>Dashed orange line: approximate OOB</small>
+
+<div class="stats" style="margin-top:20px">
+
+<div>
+
+<small>TO TARGET</small>
+
+<strong id="mapTargetYards">--</strong>
+
+</div>
+
+<div>
+
+<small>TARGET TO GREEN</small>
+
+<strong id="mapRemainingYards">--</strong>
+
+</div>
+
+</div>
+
+<p id="mapStatus" role="status"></p>
+
+<button class="full secondary" id="clearMapTarget">
+
+Clear Target
+
+</button>
+
+<button class="full" id="mapStartGPS">
+
+Start Live GPS
+
+</button>
+
+<button class="full secondary" id="mapDemo">
+
+Demo Mode
+
+</button>
+
+<p><small>
+
+Experimental schematic. Tap the map to select a
+
+target. Boundaries and fairway shapes are approximate.
+
+Not for determining whether a ball is out of bounds.
+
+</small></p>
+
+</div>
+
+`;
+
+settingsPanel.before(mapPanel);
+
+const mapButton = document.createElement('button');
+
+mapButton.className = 'atlasTab';
+
+mapButton.dataset.tab = 'map';
+
+mapButton.innerHTML = `
+
+<span class="atlasTabIcon">◇</span>
+
+Map
+
+`;
+
+mapButton.onclick = ()=>{
+
+  atlasTab = 'map';
+
+  updateAtlasScreen();
+
+  window.scrollTo(0,0);
+
+};
+
+atlasNavigation.insertBefore(
+
+  mapButton,
+
+  atlasNavigation.children[1]
+
+);
+
+let atlasMapTarget = null;
+
+let atlasMapLastHole = -1;
+
+const mapTee = {
+
+  lat:lat(holes[0][4]),
+
+  lon:lon(holes[0][5])
+
+};
+
+const mapGreen = {
+
+  lat:lat(holes[0][7]),
+
+  lon:lon(holes[0][8])
+
+};
+
+const mapCos = Math.cos(rad(mapTee.lat));
+
+const mapEast =
+
+  (mapGreen.lon-mapTee.lon)*111320*mapCos;
+
+const mapNorth =
+
+  (mapGreen.lat-mapTee.lat)*111320;
+
+const mapLength = Math.hypot(mapEast,mapNorth);
+
+const mapUnitEast = mapEast/mapLength;
+
+const mapUnitNorth = mapNorth/mapLength;
+
+const mapScale = 340/mapLength;
+
+function mapProject(a,b){
+
+  const east =
+
+    (b-mapTee.lon)*111320*mapCos;
+
+  const north =
+
+    (a-mapTee.lat)*111320;
+
+  const along =
+
+    east*mapUnitEast+north*mapUnitNorth;
+
+  const right =
+
+    east*mapUnitNorth-north*mapUnitEast;
+
+  return {
+
+    x:150+right*mapScale,
+
+    y:390-along*mapScale
+
+  };
+
+}
+
+function mapUnproject(x,y){
+
+  const along = (390-y)/mapScale;
+
+  const right = (x-150)/mapScale;
+
+  const east =
+
+    along*mapUnitEast+right*mapUnitNorth;
+
+  const north =
+
+    along*mapUnitNorth-right*mapUnitEast;
+
+  return {
+
+    lat:mapTee.lat+north/111320,
+
+    lon:mapTee.lon+east/(111320*mapCos)
+
+  };
+
+}
+
+function mapPosition(){
+
+  if(mode==='demo') return mapTee;
+
+  if(mode==='live' && pos &&
+
+     pos.accuracy<=15 &&
+
+     Date.now()-latestFixTime<15000){
+
+    return {
+
+      lat:pos.latitude,
+
+      lon:pos.longitude
+
+    };
+
+  }
+
+  return null;
+
+}
+
+function mapCircle(id,p){
+
+  const circle = $(id);
+
+  circle.setAttribute(
+
+    'visibility',p?'visible':'hidden'
+
+  );
+
+  if(!p) return;
+
+  circle.setAttribute('cx',p.x);
+
+  circle.setAttribute('cy',p.y);
+
+}
+
+function mapLine(id,a,b){
+
+  const line = $(id);
+
+  line.setAttribute(
+
+    'visibility',a&&b?'visible':'hidden'
+
+  );
+
+  if(!a || !b) return;
+
+  line.setAttribute('x1',a.x);
+
+  line.setAttribute('y1',a.y);
+
+  line.setAttribute('x2',b.x);
+
+  line.setAttribute('y2',b.y);
+
+}
+
+function renderAtlasMap(){
+
+  if(atlasTab!=='map') return;
+
+  $('mapHoleTitle').textContent =
+
+    'Hole '+(i+1)+' - '+holes[i%9][0];
+
+  if(atlasMapLastHole!==i){
+
+    atlasMapTarget = null;
+
+    atlasMapLastHole = i;
+
+  }
+
+  const available = i%9===0;
+
+  $('mapUnavailable').hidden = available;
+
+  $('mapContent').hidden = !available;
+
+  if(!available) return;
+
+  const player = mapPosition();
+
+  let point = player
+
+    ? mapProject(player.lat,player.lon)
+
+    : null;
+
+  const onMap = point &&
+
+    point.x>=0 && point.x<=300 &&
+
+    point.y>=0 && point.y<=440;
+
+  if(!onMap) point = null;
+
+  mapCircle('mapPlayer',point);
+
+  $('mapStatus').textContent =
+
+    mode==='demo'
+
+    ? 'Demo position at medal tee.'
+
+    : !player
+
+    ? 'Waiting for accurate GPS.'
+
+    : !onMap
+
+    ? 'Your GPS position is outside this map.'
+
+    : 'Live GPS position displayed.';
+
+  const target = atlasMapTarget;
+
+  mapCircle('mapTarget',target);
+
+  mapLine('mapTargetLine',point,target);
+
+  mapLine('mapGreenLine',target,{x:150,y:50});
+
+  $('mapTargetYards').textContent = '--';
+
+  $('mapRemainingYards').textContent = '--';
+
+  if(target){
+
+    const location =
+
+      mapUnproject(target.x,target.y);
+
+    $('mapRemainingYards').textContent =
+
+      yards(location.lat,location.lon,
+
+        mapGreen.lat,mapGreen.lon)+' yd';
+
+    if(player && onMap){
+
+      $('mapTargetYards').textContent =
+
+        yards(player.lat,player.lon,
+
+          location.lat,location.lon)+' yd';
+
+    }
+
+  }
+
+}
+
+$('atlasCourseMap').addEventListener('click',e=>{
+
+  const svg = $('atlasCourseMap');
+
+  const matrix = svg.getScreenCTM();
+
+  if(!matrix) return;
+
+  const p = svg.createSVGPoint();
+
+  p.x = e.clientX;
+
+  p.y = e.clientY;
+
+  const target =
+
+    p.matrixTransform(matrix.inverse());
+
+  if(target.x<0 || target.x>300 ||
+
+     target.y<0 || target.y>440) return;
+
+  atlasMapTarget = {
+
+    x:target.x,
+
+    y:target.y
+
+  };
+
+  renderAtlasMap();
+
+});
+
+$('clearMapTarget').onclick = ()=>{
+
+  atlasMapTarget = null;
+
+  renderAtlasMap();
+
+};
+
+$('mapStartGPS').onclick = ()=>{
+
+  $('live').click();
+
+  renderAtlasMap();
+
+};
+
+$('mapDemo').onclick = ()=>{
+
+  $('demo').click();
+
+  renderAtlasMap();
+
+};
+
+const v61MapScreen = updateAtlasScreen;
+
+updateAtlasScreen = function(){
+
+  v61MapScreen();
+
+  mapPanel.hidden = atlasTab!=='map';
+
+  if(atlasTab==='map'){
+
+    screenTitle.textContent = 'COURSE MAP';
+
+    renderAtlasMap();
+
+  }
+
+};
+
+setInterval(renderAtlasMap,1000);
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V7.0 - COURSE MAPPING';
+
+updateAtlasScreen();
+
+// END ATLAS GOLF V7
 </script></body></html>
