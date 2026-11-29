@@ -1054,4 +1054,811 @@ document.querySelector('footer').textContent =
   'ATLAS GOLF V4.0 - SHOT INTELLIGENCE | Experimental';
 
 // END ATLAS GOLF V4
+
+
+// ATLAS GOLF V5 - DIGITAL SCORECARD
+
+let currentRound = null;
+
+let roundHistory = [];
+
+try {
+
+  currentRound = JSON.parse(
+
+    localStorage.getItem('atlasCurrentRound')
+
+  ) || null;
+
+  roundHistory = JSON.parse(
+
+    localStorage.getItem('atlasRounds')
+
+  ) || [];
+
+} catch(e) {
+
+  currentRound = null;
+
+  roundHistory = [];
+
+}
+
+const scorePanel = document.createElement('section');
+
+scorePanel.innerHTML = `
+
+<small>DIGITAL SCORECARD</small>
+
+<div id="roundSetup">
+
+<h2>Start New Round</h2>
+
+<label for="roundLength">Round length</label>
+
+<select id="roundLength" style="width:100%;padding:12px;font-size:18px;border-radius:10px;margin:10px 0">
+
+<option value="18">18 Holes</option>
+
+<option value="9">9 Holes - First Nine</option>
+
+</select>
+
+<label for="playingHandicap">Playing handicap for this round</label>
+
+<input id="playingHandicap" type="number" min="-10" max="54" value="0" style="width:100%;padding:12px;font-size:18px;border-radius:10px;margin:10px 0">
+
+<small>For a plus handicap enter a negative number.</small>
+
+<button class="full" id="newRound">Start Round</button>
+
+</div>
+
+<div id="roundActive" hidden>
+
+<h2 id="scoreHole"></h2>
+
+<small id="scoreHoleInfo"></small>
+
+<p>STROKES</p>
+
+<div style="display:flex;align-items:center;justify-content:space-between">
+
+<button id="strokeMinus">−</button>
+
+<strong id="strokeCount" style="font-size:52px;color:#a7edb8">4</strong>
+
+<button id="strokePlus">+</button>
+
+</div>
+
+<p>PUTTS</p>
+
+<div style="display:flex;align-items:center;justify-content:space-between">
+
+<button id="puttMinus">−</button>
+
+<strong id="puttCount" style="font-size:36px">2</strong>
+
+<button id="puttPlus">+</button>
+
+</div>
+
+<p id="fairwayLabel">FAIRWAY ACCURACY</p>
+
+<select id="fairwayResult" style="width:100%;padding:12px;font-size:18px;border-radius:10px">
+
+<option value="">Not recorded</option>
+
+<option value="Hit">Hit</option>
+
+<option value="Left">Missed Left</option>
+
+<option value="Right">Missed Right</option>
+
+<option value="Other">Other Miss</option>
+
+</select>
+
+<p>
+
+<label>
+
+<input type="checkbox" id="greenHit" style="width:22px;height:22px">
+
+Green in regulation
+
+</label>
+
+</p>
+
+<hr style="opacity:0.2">
+
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+
+<div><small>GROSS</small><h2 id="holeGross"></h2></div>
+
+<div><small>NET</small><h2 id="holeNet"></h2></div>
+
+<div><small>POINTS</small><h2 id="holePoints" style="color:#a7edb8"></h2></div>
+
+</div>
+
+<button class="full" id="saveHole">Save Hole</button>
+
+<div style="display:flex;justify-content:space-between;gap:10px">
+
+<button class="secondary" id="scorePrev">‹ Previous</button>
+
+<button class="secondary" id="scoreNext">Next ›</button>
+
+</div>
+
+<hr style="opacity:0.2">
+
+<h2>Round Summary</h2>
+
+<div id="roundSummary"></div>
+
+<button class="full secondary" id="viewScorecard">View Scorecard</button>
+
+<div id="scorecardTable" hidden></div>
+
+<button class="full" id="finishRound">Finish Round</button>
+
+<button class="full secondary" id="discardRound">Discard Round</button>
+
+</div>
+
+<p id="roundStatus"></p>
+
+`;
+
+statsPanel.after(scorePanel);
+
+const historyPanel = document.createElement('section');
+
+historyPanel.innerHTML = `
+
+<small>ROUND HISTORY</small>
+
+<h2>My Golf Performance</h2>
+
+<div id="roundRecords"></div>
+
+`;
+
+scorePanel.after(historyPanel);
+
+let scoreIndex = 0;
+
+let strokes = 4;
+
+let putts = 2;
+
+function saveRounds(){
+
+  try {
+
+    localStorage.setItem(
+
+      'atlasCurrentRound',
+
+      JSON.stringify(currentRound)
+
+    );
+
+    localStorage.setItem(
+
+      'atlasRounds',
+
+      JSON.stringify(roundHistory)
+
+    );
+
+    $('roundStatus').textContent =
+
+      'Saved on this device.';
+
+    return true;
+
+  } catch(e) {
+
+    $('roundStatus').textContent =
+
+      'Storage unavailable - session only.';
+
+    return false;
+
+  }
+
+}
+
+function scoreSI(index,length){
+
+  const h = holes[index%9];
+
+  if(length===9){
+
+    return Math.ceil(h[3]/2);
+
+  }
+
+  return h[3]+(index>=9?1:0);
+
+}
+
+function handicapShots(index){
+
+  const handicap = currentRound.handicap;
+
+  const length = currentRound.length;
+
+  const si = scoreSI(index,length);
+
+  const base = Math.floor(
+
+    Math.abs(handicap)/length
+
+  );
+
+  const remainder = Math.abs(handicap)%length;
+
+  if(handicap>=0){
+
+    return base+(si<=remainder?1:0);
+
+  }
+
+  return -(base+(si>length-remainder?1:0));
+
+}
+
+function holeStableford(index,gross){
+
+  const par = holes[index%9][2];
+
+  return Math.max(
+
+    0,2+par+handicapShots(index)-gross
+
+  );
+
+}
+
+function updateScorePreview(){
+
+  if(!currentRound) return;
+
+  $('strokeCount').textContent = strokes;
+
+  $('puttCount').textContent = putts;
+
+  $('holeGross').textContent = strokes;
+
+  $('holeNet').textContent =
+
+    strokes-handicapShots(scoreIndex);
+
+  $('holePoints').textContent =
+
+    holeStableford(scoreIndex,strokes);
+
+}
+
+function roundTotals(round){
+
+  const records = Object.values(round.scores);
+
+  const sum = key => records.reduce(
+
+    (total,r)=>total+r[key],0
+
+  );
+
+  const fairways = records.filter(
+
+    r=>r.fairway
+
+  );
+
+  return {
+
+    played:records.length,
+
+    gross:sum('gross'),
+
+    net:sum('net'),
+
+    points:sum('points'),
+
+    par:sum('par'),
+
+    putts:sum('putts'),
+
+    gir:records.filter(r=>r.gir).length,
+
+    fairwaysHit:fairways.filter(
+
+      r=>r.fairway==='Hit'
+
+    ).length,
+
+    fairwaysRecorded:fairways.length
+
+  };
+
+}
+
+function updateRoundSummary(){
+
+  if(!currentRound) return;
+
+  const t = roundTotals(currentRound);
+
+  const relative = t.gross-t.par;
+
+  $('roundSummary').innerHTML = `
+
+  <p>${t.played} / ${currentRound.length} holes completed</p>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+
+  <div><small>GROSS</small><h2>${t.gross}</h2></div>
+
+  <div><small>NET</small><h2>${t.net}</h2></div>
+
+  <div><small>POINTS</small><h2>${t.points}</h2></div>
+
+  </div>
+
+  <p>Score to par: ${relative>0?'+':''}${relative}</p>
+
+  <p>Total putts: ${t.putts}</p>
+
+  <p>Greens in regulation: ${t.gir}/${t.played}</p>
+
+  <p>Fairways hit: ${t.fairwaysHit}/${t.fairwaysRecorded}</p>
+
+  `;
+
+  let table = `
+
+  <table style="width:100%;font-size:14px;margin-top:15px;border-collapse:collapse">
+
+  <tr>
+
+  <th>Hole</th><th>Par</th><th>Gross</th>
+
+  <th>Net</th><th>Pts</th>
+
+  </tr>
+
+  `;
+
+  for(let n=0;n<currentRound.length;n++){
+
+    const r = currentRound.scores[n];
+
+    table += `
+
+    <tr style="border-bottom:1px solid #355849;height:34px">
+
+    <td>${n+1}</td>
+
+    <td>${holes[n%9][2]}</td>
+
+    <td>${r?r.gross:'-'}</td>
+
+    <td>${r?r.net:'-'}</td>
+
+    <td>${r?r.points:'-'}</td>
+
+    </tr>
+
+    `;
+
+  }
+
+  $('scorecardTable').innerHTML =
+
+    table+'</table>';
+
+  $('finishRound').disabled =
+
+    t.played!==currentRound.length;
+
+}
+
+function loadScoreHole(){
+
+  if(!currentRound) return;
+
+  const h = holes[scoreIndex%9];
+
+  const saved = currentRound.scores[scoreIndex];
+
+  strokes = saved?saved.gross:h[2];
+
+  putts = saved?saved.putts:2;
+
+  $('scoreHole').textContent =
+
+    'Hole '+(scoreIndex+1)+' - '+h[0];
+
+  $('scoreHoleInfo').textContent =
+
+    'Par '+h[2]+
+
+    ' · SI '+scoreSI(scoreIndex,currentRound.length)+
+
+    ' · Handicap strokes '+handicapShots(scoreIndex);
+
+  $('fairwayResult').value =
+
+    saved?saved.fairway:'';
+
+  $('greenHit').checked =
+
+    saved?!!saved.gir:false;
+
+  $('fairwayResult').disabled = h[2]===3;
+
+  $('fairwayResult').hidden = h[2]===3;
+
+  $('fairwayLabel').hidden = h[2]===3;
+
+  $('scorePrev').disabled = scoreIndex===0;
+
+  $('scoreNext').disabled =
+
+    scoreIndex===currentRound.length-1;
+
+  $('saveHole').textContent =
+
+    saved?'Update Hole':'Save Hole';
+
+  currentRound.index = scoreIndex;
+
+  i = scoreIndex;
+
+  render();
+
+  updateScorePreview();
+
+  updateRoundSummary();
+
+}
+
+function showRound(){
+
+  $('roundSetup').hidden = !!currentRound;
+
+  $('roundActive').hidden = !currentRound;
+
+  if(currentRound){
+
+    scoreIndex = Math.max(
+
+      0,Math.min(
+
+        currentRound.length-1,
+
+        currentRound.index||0
+
+      )
+
+    );
+
+    loadScoreHole();
+
+  }
+
+}
+
+$('newRound').onclick = ()=>{
+
+  const handicap = Number(
+
+    $('playingHandicap').value
+
+  );
+
+  if(!Number.isInteger(handicap) ||
+
+    handicap < -10 || handicap > 54){
+
+    alert('Enter a valid whole-number playing handicap.');
+
+    return;
+
+  }
+
+  currentRound = {
+
+    id:Date.now().toString(),
+
+    date:new Date().toISOString(),
+
+    length:Number($('roundLength').value),
+
+    handicap:handicap,
+
+    index:0,
+
+    scores:{}
+
+  };
+
+  scoreIndex = 0;
+
+  saveRounds();
+
+  showRound();
+
+};
+
+$('strokeMinus').onclick = ()=>{
+
+  strokes = Math.max(1,strokes-1);
+
+  putts = Math.min(putts,strokes);
+
+  updateScorePreview();
+
+};
+
+$('strokePlus').onclick = ()=>{
+
+  strokes = Math.min(30,strokes+1);
+
+  updateScorePreview();
+
+};
+
+$('puttMinus').onclick = ()=>{
+
+  putts = Math.max(0,putts-1);
+
+  updateScorePreview();
+
+};
+
+$('puttPlus').onclick = ()=>{
+
+  putts = Math.min(strokes,putts+1);
+
+  updateScorePreview();
+
+};
+
+$('saveHole').onclick = ()=>{
+
+  if(!currentRound) return;
+
+  const h = holes[scoreIndex%9];
+
+  currentRound.scores[scoreIndex] = {
+
+    gross:strokes,
+
+    net:strokes-handicapShots(scoreIndex),
+
+    points:holeStableford(scoreIndex,strokes),
+
+    par:h[2],
+
+    putts:putts,
+
+    fairway:h[2]===3?'':$('fairwayResult').value,
+
+    gir:$('greenHit').checked
+
+  };
+
+  if(scoreIndex<currentRound.length-1){
+
+    scoreIndex++;
+
+  }
+
+  currentRound.index = scoreIndex;
+
+  saveRounds();
+
+  loadScoreHole();
+
+};
+
+$('scorePrev').onclick = ()=>{
+
+  scoreIndex = Math.max(0,scoreIndex-1);
+
+  loadScoreHole();
+
+  saveRounds();
+
+};
+
+$('scoreNext').onclick = ()=>{
+
+  scoreIndex = Math.min(
+
+    currentRound.length-1,scoreIndex+1
+
+  );
+
+  loadScoreHole();
+
+  saveRounds();
+
+};
+
+$('viewScorecard').onclick = ()=>{
+
+  $('scorecardTable').hidden =
+
+    !$('scorecardTable').hidden;
+
+};
+
+function renderRoundHistory(){
+
+  $('roundRecords').replaceChildren();
+
+  if(!roundHistory.length){
+
+    $('roundRecords').textContent =
+
+      'No completed rounds yet.';
+
+    return;
+
+  }
+
+  [9,18].forEach(length=>{
+
+    const rounds = roundHistory.filter(
+
+      r=>r.length===length
+
+    );
+
+    if(!rounds.length) return;
+
+    const best = Math.min(
+
+      ...rounds.map(r=>roundTotals(r).gross)
+
+    );
+
+    const title = document.createElement('p');
+
+    title.textContent =
+
+      length+'-hole personal best: '+best+' strokes';
+
+    $('roundRecords').append(title);
+
+  });
+
+  roundHistory.slice().reverse().forEach(r=>{
+
+    const t = roundTotals(r);
+
+    const row = document.createElement('div');
+
+    row.style.cssText =
+
+      'border-top:1px solid #355849;padding:15px 0';
+
+    const title = document.createElement('strong');
+
+    title.textContent =
+
+      new Date(r.date).toLocaleDateString()+
+
+      ' · '+r.length+' holes';
+
+    const details = document.createElement('p');
+
+    details.textContent =
+
+      'Gross '+t.gross+
+
+      ' · Net '+t.net+
+
+      ' · '+t.points+' points';
+
+    const extra = document.createElement('small');
+
+    extra.textContent =
+
+      'Putts '+t.putts+
+
+      ' · GIR '+t.gir+'/'+t.played+
+
+      ' · Fairways '+t.fairwaysHit+
+
+      '/'+t.fairwaysRecorded;
+
+    const remove = document.createElement('button');
+
+    remove.className = 'full secondary';
+
+    remove.textContent = 'Delete Round';
+
+    remove.onclick = ()=>{
+
+      if(!confirm('Delete this saved round?')) return;
+
+      roundHistory = roundHistory.filter(
+
+        x=>x.id!==r.id
+
+      );
+
+      saveRounds();
+
+      renderRoundHistory();
+
+    };
+
+    row.append(title,details,extra,remove);
+
+    $('roundRecords').append(row);
+
+  });
+
+}
+
+$('finishRound').onclick = ()=>{
+
+  if(!currentRound) return;
+
+  const t = roundTotals(currentRound);
+
+  if(t.played!==currentRound.length) return;
+
+  if(!confirm(
+
+    'Finish round? Gross '+t.gross+
+
+    ', Stableford '+t.points+' points.'
+
+  )) return;
+
+  roundHistory.push(currentRound);
+
+  currentRound = null;
+
+  saveRounds();
+
+  showRound();
+
+  renderRoundHistory();
+
+};
+
+$('discardRound').onclick = ()=>{
+
+  if(!confirm('Discard this unfinished round?')) return;
+
+  currentRound = null;
+
+  saveRounds();
+
+  showRound();
+
+};
+
+showRound();
+
+renderRoundHistory();
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V5.0 - DIGITAL SCORECARD | Experimental';
+
+// END ATLAS GOLF V5
 </script></body></html>
