@@ -5,4 +5,161 @@ function yards(a,b,c,d){const x=Math.sin(rad(c-a)/2)**2+Math.cos(rad(a))*Math.co
 function render(){const h=holes[i%9];$('hole').textContent='Hole '+(i+1);$('name').textContent=h[0];$('info').textContent='Par '+h[2]+' · SI '+(h[3]+(i>=9?1:0));$('yardage').textContent=h[1]+' yd';const e=h[9]-h[6];$('elevation').textContent=Math.abs(e).toFixed(1)+' m';$('slope').textContent=e>0?'UPHILL':'DOWNHILL';$('prev').disabled=i===0;$('next').disabled=i===17;$('distance').textContent=mode==='demo'?yards(lat(h[4]),lon(h[5]),lat(h[7]),lon(h[8])):mode==='live'&&pos?yards(pos.latitude,pos.longitude,lat(h[7]),lon(h[8])):'--';$('accuracy').textContent=mode==='demo'?'Demo':pos?Math.round(pos.accuracy/0.9144)+' yd':'--';$('mode').textContent=mode==='demo'?'DEMO – Medal tee':mode==='live'?(pos?'LIVE GPS':'Waiting for GPS'):'GPS not started'}
 function stop(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}pos=null;mode='idle'}
 $('prev').onclick=()=>{i=Math.max(0,i-1);render()};$('next').onclick=()=>{i=Math.min(17,i+1);render()};$('demo').onclick=()=>{stop();mode='demo';$('status').textContent='Simulated position at selected medal tee.';render()};$('stop').onclick=()=>{stop();$('status').textContent='GPS stopped.';render()};$('live').onclick=()=>{stop();if(!navigator.geolocation){$('status').textContent='GPS not supported.';render();return}mode='live';$('status').textContent='Waiting for location permission and GPS signal…';render();watch=navigator.geolocation.watchPosition(r=>{pos=r.coords;$('status').textContent='Updated '+new Date(r.timestamp).toLocaleTimeString()+(pos.accuracy>15?' · Low accuracy – use caution.':'');render()},e=>{pos=null;$('status').textContent='GPS unavailable: '+e.message;render()},{enableHighAccuracy:true,maximumAge:0,timeout:20000})};render();
+// ATLAS GOLF V2 - WIND INTELLIGENCE
+
+const windPanel = document.createElement('section');
+
+windPanel.innerHTML = `
+
+<small>WIND INTELLIGENCE</small>
+
+<div id="windArrow" style="font-size:52px;color:#a7edb8">-</div>
+
+<div id="windSpeed" style="font-size:32px;font-weight:bold">Loading...</div>
+
+<p id="windDirection"></p>
+
+<p id="windGusts"></p>
+
+<hr style="opacity:0.2">
+
+<strong id="windEffect"></strong>
+
+<p id="windCross"></p>
+
+<small id="windUpdated"></small>
+
+<button class="full secondary" id="refreshWind">Refresh Wind</button>
+
+`;
+
+$('live').before(windPanel);
+
+let atlasWind = null;
+
+function windBearing(a,b,c,d) {
+
+  const y = Math.sin(rad(d-b))*Math.cos(rad(c));
+
+  const x = Math.cos(rad(a))*Math.sin(rad(c))-
+
+    Math.sin(rad(a))*Math.cos(rad(c))*Math.cos(rad(d-b));
+
+  return (Math.atan2(y,x)*180/Math.PI+360)%360;
+
+}
+
+function updateWind() {
+
+  if (!atlasWind) return;
+
+  const h = holes[i%9];
+
+  const useGPS = mode === 'live' && pos;
+
+  const a = useGPS ? pos.latitude : lat(h[4]);
+
+  const b = useGPS ? pos.longitude : lon(h[5]);
+
+  const bearing = windBearing(a,b,lat(h[7]),lon(h[8]));
+
+  const speed = atlasWind.wind_speed_10m;
+
+  const direction = atlasWind.wind_direction_10m;
+
+  const angle = rad(direction-bearing);
+
+  const head = speed*Math.cos(angle);
+
+  const cross = speed*Math.sin(angle);
+
+  const compass = ['N','NE','E','SE','S','SW','W','NW'];
+
+  const dir = compass[Math.round(direction/45)%8];
+
+  $('windSpeed').textContent = Math.round(speed)+' mph';
+
+  $('windDirection').textContent = 'Wind from '+dir;
+
+  $('windGusts').textContent = 'Gusts '+Math.round(atlasWind.wind_gusts_10m)+' mph';
+
+  $('windArrow').textContent = '↑';
+
+  $('windArrow').style.transform = 'rotate('+((direction+180-bearing)%360)+'deg)';
+
+  $('windEffect').textContent = Math.abs(head)<1 ?
+
+    'Minimal head or tailwind' :
+
+    Math.round(Math.abs(head))+' mph '+(head>0?'HEADWIND':'TAILWIND');
+
+  $('windCross').textContent = Math.abs(cross)<1 ?
+
+    'Minimal crosswind' :
+
+    Math.round(Math.abs(cross))+' mph '+(cross>0?'RIGHT TO LEFT':'LEFT TO RIGHT');
+
+}
+
+async function loadAtlasWind() {
+
+  $('windUpdated').textContent = 'Updating wind...';
+
+  try {
+
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=55.9&longitude=-4.955&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph';
+
+    const response = await fetch(url);
+
+    if (!response.ok) throw new Error('Weather unavailable');
+
+    const data = await response.json();
+
+    atlasWind = data.current;
+
+    updateWind();
+
+    $('windUpdated').textContent = 'Forecast fetched '+new Date().toLocaleTimeString();
+
+  } catch(error) {
+
+    atlasWind = null;
+
+    $('windSpeed').textContent = 'Unavailable';
+
+    $('windArrow').textContent = '-';
+
+    $('windDirection').textContent = '';
+
+    $('windGusts').textContent = '';
+
+    $('windEffect').textContent = '';
+
+    $('windCross').textContent = '';
+
+    $('windUpdated').textContent = 'Tap Refresh Wind to retry';
+
+  }
+
+}
+
+const originalRender = render;
+
+render = function() {
+
+  originalRender();
+
+  updateWind();
+
+};
+
+$('refreshWind').onclick = loadAtlasWind;
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V2.0 - Experimental GPS and wind forecast';
+
+loadAtlasWind();
+
+setInterval(loadAtlasWind,600000);
 </script></body></html>
