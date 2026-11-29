@@ -587,4 +587,471 @@ document.querySelector('footer').textContent =
 setPlayingMode(false);
 
 // END ATLAS GOLF V3
+// ATLAS GOLF V4 - SHOT INTELLIGENCE
+
+let shotHistory = [];
+
+let activeShot = null;
+
+let latestFixTime = 0;
+
+try {
+
+  shotHistory = JSON.parse(
+
+    localStorage.getItem('atlasShots')
+
+  ) || [];
+
+} catch(e) {
+
+  shotHistory = [];
+
+}
+
+const shotPanel = document.createElement('section');
+
+shotPanel.innerHTML = `
+
+<small>SHOT INTELLIGENCE</small>
+
+<h2>Track Your Shot</h2>
+
+<select id="shotClub" style="width:100%;padding:14px;border-radius:12px;font-size:18px"></select>
+
+<div id="shotDistance" style="font-size:65px;font-weight:bold;color:#a7edb8">0</div>
+
+<small>SHOT YARDS</small>
+
+<p id="shotStatus">Start Live GPS to track a shot.</p>
+
+<button class="full" id="startShot">Start Shot</button>
+
+<button class="full" id="finishShot" disabled>Finish Shot</button>
+
+<button class="full secondary" id="cancelShot" disabled>Cancel Shot</button>
+
+`;
+
+bagPanel.after(shotPanel);
+
+const statsPanel = document.createElement('section');
+
+statsPanel.innerHTML = `
+
+<small>PERSONAL PERFORMANCE</small>
+
+<h2>My Club Statistics</h2>
+
+<div id="clubStats"></div>
+
+<button class="full secondary" id="showShots">Shot History</button>
+
+<div id="shotHistoryList" hidden></div>
+
+<p id="shotSaveStatus"></p>
+
+`;
+
+shotPanel.after(statsPanel);
+
+clubs.forEach(club=>{
+
+  const option = document.createElement('option');
+
+  option.value = club;
+
+  option.textContent = club;
+
+  $('shotClub').append(option);
+
+});
+
+function saveShotHistory(){
+
+  try {
+
+    localStorage.setItem(
+
+      'atlasShots',
+
+      JSON.stringify(shotHistory)
+
+    );
+
+    $('shotSaveStatus').textContent =
+
+      'Statistics saved on this device.';
+
+  } catch(e) {
+
+    $('shotSaveStatus').textContent =
+
+      'Storage unavailable. Session only.';
+
+  }
+
+}
+
+function renderShotStats(){
+
+  $('clubStats').replaceChildren();
+
+  $('shotHistoryList').replaceChildren();
+
+  if(shotHistory.length===0){
+
+    $('clubStats').textContent =
+
+      'No shots recorded yet.';
+
+  }
+
+  clubs.forEach(club=>{
+
+    const records = shotHistory.filter(
+
+      s=>s.club===club
+
+    );
+
+    if(!records.length) return;
+
+    const average = Math.round(
+
+      records.reduce((sum,s)=>sum+s.distance,0)
+
+      /records.length
+
+    );
+
+    const longest = Math.max(
+
+      ...records.map(s=>s.distance)
+
+    );
+
+    const row = document.createElement('div');
+
+    row.style.cssText =
+
+      'padding:15px 0;border-bottom:1px solid #355849;text-align:left';
+
+    row.innerHTML = `
+
+    <strong>${club}</strong>
+
+    <div style="font-size:30px;color:#a7edb8;font-weight:bold">
+
+    ${average} yd
+
+    </div>
+
+    <small>Average total distance</small>
+
+    <p>Longest: ${longest} yd</p>
+
+    <small>${records.length} shots recorded</small>
+
+    <div style="background:#355849;height:8px;border-radius:8px;margin-top:10px">
+
+    <div style="background:#a7edb8;height:8px;border-radius:8px;width:${Math.min(100,average/300*100)}%"></div>
+
+    </div>
+
+    `;
+
+    $('clubStats').append(row);
+
+  });
+
+  shotHistory.slice().reverse().forEach(s=>{
+
+    const row = document.createElement('div');
+
+    row.style.cssText =
+
+      'padding:15px 0;border-bottom:1px solid #355849';
+
+    const info = document.createElement('p');
+
+    info.textContent =
+
+      s.club+' - '+s.distance+' yd - Hole '+s.hole;
+
+    const date = document.createElement('small');
+
+    date.textContent =
+
+      new Date(s.date).toLocaleString();
+
+    const remove = document.createElement('button');
+
+    remove.className = 'full secondary';
+
+    remove.textContent = 'Delete Shot';
+
+    remove.onclick = ()=>{
+
+      if(!confirm('Delete this shot?')) return;
+
+      shotHistory = shotHistory.filter(
+
+        x=>x.id!==s.id
+
+      );
+
+      saveShotHistory();
+
+      renderShotStats();
+
+    };
+
+    row.append(info,date,remove);
+
+    $('shotHistoryList').append(row);
+
+  });
+
+}
+
+function shotGPSReady(){
+
+  return mode==='live' &&
+
+    pos &&
+
+    pos.accuracy<=10 &&
+
+    Date.now()-latestFixTime<15000;
+
+}
+
+function updateShotTracker(){
+
+  const ready = shotGPSReady();
+
+  $('startShot').disabled =
+
+    !ready || !!activeShot || !caddieEnabled;
+
+  $('finishShot').disabled =
+
+    !ready || !activeShot || !caddieEnabled;
+
+  $('cancelShot').disabled = !activeShot;
+
+  $('shotClub').disabled = !!activeShot;
+
+  if(activeShot && ready){
+
+    const distance = yards(
+
+      activeShot.lat,
+
+      activeShot.lon,
+
+      pos.latitude,
+
+      pos.longitude
+
+    );
+
+    $('shotDistance').textContent = distance;
+
+    $('shotStatus').textContent =
+
+      'Tracking '+activeShot.club+
+
+      ' - walk to your ball.';
+
+  } else if(activeShot){
+
+    $('shotStatus').textContent =
+
+      'Waiting for accurate GPS.';
+
+  }
+
+}
+
+$('startShot').onclick = ()=>{
+
+  if(!shotGPSReady() || !caddieEnabled) return;
+
+  activeShot = {
+
+    club:$('shotClub').value,
+
+    lat:pos.latitude,
+
+    lon:pos.longitude,
+
+    hole:i+1,
+
+    accuracy:pos.accuracy
+
+  };
+
+  $('shotDistance').textContent = '0';
+
+  updateShotTracker();
+
+};
+
+$('finishShot').onclick = ()=>{
+
+  if(!activeShot || !shotGPSReady() ||
+
+    !caddieEnabled) return;
+
+  const distance = yards(
+
+    activeShot.lat,
+
+    activeShot.lon,
+
+    pos.latitude,
+
+    pos.longitude
+
+  );
+
+  if(distance<15 || distance>400){
+
+    $('shotStatus').textContent =
+
+      'Distance outside tracking range. Check GPS or cancel.';
+
+    return;
+
+  }
+
+  if(!confirm(
+
+    'Save '+activeShot.club+
+
+    ' shot of '+distance+' yards?'
+
+  )) return;
+
+  shotHistory.push({
+
+    id:Date.now()+'-'+Math.random(),
+
+    club:activeShot.club,
+
+    hole:activeShot.hole,
+
+    distance:distance,
+
+    date:new Date().toISOString()
+
+  });
+
+  $('shotDistance').textContent = distance;
+
+  $('shotStatus').textContent =
+
+    activeShot.club+' - '+distance+' yards recorded!';
+
+  activeShot = null;
+
+  saveShotHistory();
+
+  renderShotStats();
+
+  updateShotTracker();
+
+};
+
+$('cancelShot').onclick = ()=>{
+
+  activeShot = null;
+
+  $('shotDistance').textContent = '0';
+
+  $('shotStatus').textContent = 'Shot cancelled.';
+
+  updateShotTracker();
+
+};
+
+$('showShots').onclick = ()=>{
+
+  $('shotHistoryList').hidden =
+
+    !$('shotHistoryList').hidden;
+
+};
+
+const v3Render = render;
+
+let lastShotPosition = null;
+
+render = function(){
+
+  if(pos && pos!==lastShotPosition){
+
+    latestFixTime = Date.now();
+
+    lastShotPosition = pos;
+
+  }
+
+  v3Render();
+
+  if(activeShot &&
+
+    (mode!=='live' || activeShot.hole!==i+1)){
+
+    activeShot = null;
+
+    $('shotStatus').textContent =
+
+      'Shot cancelled - GPS mode or hole changed.';
+
+    $('shotDistance').textContent = '0';
+
+  }
+
+  updateShotTracker();
+
+};
+
+const v3PlayingMode = setPlayingMode;
+
+setPlayingMode = function(enabled){
+
+  v3PlayingMode(enabled);
+
+  shotPanel.hidden = !enabled;
+
+  statsPanel.hidden = !enabled;
+
+  if(!enabled){
+
+    activeShot = null;
+
+    $('shotDistance').textContent = '0';
+
+    $('shotStatus').textContent = 'Ready for next shot.';
+
+  }
+
+  updateShotTracker();
+
+};
+
+setInterval(updateShotTracker,1000);
+
+renderShotStats();
+
+setPlayingMode(false);
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V4.0 - SHOT INTELLIGENCE | Experimental';
+
+// END ATLAS GOLF V4
 </script></body></html>
