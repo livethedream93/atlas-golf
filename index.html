@@ -2404,7 +2404,7 @@ updateTrackingBadge();
 
 // ATLAS GOLF V6.1 - DATA PROTECTION
 
-const atlasVersion = '7.2';
+const atlasVersion = '7.2.1';
 
 const settingsPanel = document.createElement('section');
 
@@ -2440,7 +2440,7 @@ accept=".json,application/json" hidden>
 
 <h2>Software Updates</h2>
 
-<p>Installed version: V7.2</p>
+<p>Installed version: V7.2.1</p>
 
 <button class="full" id="checkAtlasUpdate">
 
@@ -3632,4 +3632,13 @@ function cpUpdate(){const show=atlasTab==='map';document.body.classList.toggle('
 $('cpShotStatus').hidden=!caddieEnabled;$('cpShotStatus').textContent=activeShot?$('shotDistance').textContent+' yd · '+$('shotStatus').textContent:'';if(!caddieEnabled)return;let club=fresh?$('clubSuggestion').textContent:'—',estimate=fresh?$('playingDistance').textContent:'—',aim=fresh?$('aimAdvice').textContent:'',windDetail=[$('windGusts').textContent,$('windEffect').textContent,$('windCross').textContent].join(' · '),angleArrow=0;let bearing=p?windBearing(p.lat,p.lon,lat(h[7]),lon(h[8])):windBearing(lat(h[4]),lon(h[5]),lat(h[7]),lon(h[8]));$('cpClubLabel').textContent=t?'CLUB TO TARGET':'CLUB TO GREEN';if(t){club='—';estimate='—';aim='';if(p&&on&&atlasWind){const dest=mapUnproject(t.x,t.y);bearing=windBearing(p.lat,p.lon,dest.lat,dest.lon);const d=yards(p.lat,p.lon,dest.lat,dest.lon);const a=rad(atlasWind.wind_direction_10m-bearing),head=atlasWind.wind_speed_10m*Math.cos(a),cross=atlasWind.wind_speed_10m*Math.sin(a);const adj=Math.max(-d*.25,Math.min(d*.4,d*head*(head>=0?.01:.005)));estimate=Math.max(0,Math.round(d+adj));const entries=Object.entries(bag).sort((a,b)=>Math.abs(a[1]-estimate)-Math.abs(b[1]-estimate));club=d<30?'Short game':!entries.length?'Set up My Bag':estimate>Math.max(...entries.map(x=>x[1]))+10?'Beyond carry':entries[0][0];aim=Math.abs(cross)<3?'Minimal crosswind':cross>0?'Aim right':'Aim left';windDetail='Gusts '+Math.round(atlasWind.wind_gusts_10m)+' mph · '+Math.round(Math.abs(head))+' mph '+(head>=0?'headwind':'tailwind')+' · '+Math.round(Math.abs(cross))+' mph '+(cross>=0?'R to L':'L to R');}}if(atlasWind)angleArrow=((atlasWind.wind_direction_10m+180-bearing)%360+360)%360;$('cpWind').textContent=(atlasWind?['↑','↗','→','↘','↓','↙','←','↖'][Math.round(angleArrow/45)%8]+' ':'')+$('windSpeed').textContent;$('cpWindDetail').textContent=windDetail;$('cpClub').textContent=club;$('cpEstimate').textContent=estimate==='--'||estimate==='—'?'': 'Plays like '+estimate+' yd · est.'+(t?' wind only':'');$('cpAim').textContent=aim;$('cpClubSelect').value=$('shotClub').value;$('cpClubSelect').disabled=$('shotClub').disabled;for(const [a,b] of [['cpStart','startShot'],['cpFinish','finishShot'],['cpCancel','cancelShot']])$(a).disabled=$(b).disabled;}
 const cpOldScreen=updateAtlasScreen;updateAtlasScreen=function(){cpOldScreen();cpUpdate()};setInterval(cpUpdate,500);svg72.addEventListener('click',cpUpdate);document.querySelector('footer').textContent='ATLAS GOLF V7.2 - COMPACT PLAYING SCREEN';atlasTab='map';updateAtlasScreen();
 
+
+// V7.2.1 interface polish
+const polish=document.createElement('style');polish.textContent=`#compactPlay aside{justify-content:flex-start;gap:5px;padding-top:8px}#compactPlay aside>b{font-size:clamp(28px,9vw,48px);margin:0 0 8px}#compactPlay aside #cpActual{font-size:clamp(34px,11vw,58px)}#cpAdvice{margin-top:2px}#cpAdvice b{font-size:clamp(17px,5vw,28px)}#cpMap svg{border-radius:8px}#cpMap{align-items:stretch}#compactPlay .cpBody{gap:4px}#cpOpen{display:none}#compactPlay .cpBottom button{flex:1}#cpShotStatus:empty{display:none}#cpTrack button{min-height:40px}`;document.head.append(polish);
+// Narrow the unused lateral margins while retaining equal geographic scale.
+svg72.setAttribute('viewBox','65 0 180 440');
+// Keep the original view bounds for target selection and projection.
+const polishUpdate=cpUpdate;cpUpdate=function(){polishUpdate();$('cpStart').hidden=!!activeShot;$('cpFinish').hidden=!activeShot;$('cpCancel').hidden=!activeShot;};
+setInterval(cpUpdate,250);cpUpdate();
+document.querySelector('footer').textContent='ATLAS GOLF V7.2.1 - INTERFACE POLISH';
 </script></body></html>
