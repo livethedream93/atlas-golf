@@ -2404,7 +2404,7 @@ updateTrackingBadge();
 
 // ATLAS GOLF V6.1 - DATA PROTECTION
 
-const atlasVersion = '7.0';
+const atlasVersion = '7.1';
 
 const settingsPanel = document.createElement('section');
 
@@ -2440,7 +2440,7 @@ accept=".json,application/json" hidden>
 
 <h2>Software Updates</h2>
 
-<p>Installed version: V7.0</p>
+<p>Installed version: V7.1</p>
 
 <button class="full" id="checkAtlasUpdate">
 
@@ -3574,4 +3574,49 @@ document.querySelector('footer').textContent =
 updateAtlasScreen();
 
 // END ATLAS GOLF V7
+// ATLAS GOLF V7.1 - ALL-IN-ONE PLAYING SCREEN
+const playStyle=document.createElement('style');
+playStyle.textContent=`#playQuick{padding:12px;margin:8px 0} #playQuick .stats{gap:8px} #playQuick p{margin:6px 0;font-size:14px} #playQuick strong{font-size:25px} #playQuick button{padding:10px;font-size:14px} #playQuick select{width:100%;padding:10px;border-radius:10px} #atlasCourseMap{max-height:38vh} #mapHoleTitle{font-size:18px;margin:8px 0} #mapPanelCompact{padding:12px} #playQuick [hidden]{display:none!important}`;
+document.head.append(playStyle);
+mapPanel.id='mapPanelCompact';
+const playQuick=document.createElement('section');
+playQuick.id='playQuick';
+playQuick.innerHTML=`<div class="stats"><div><small>GREEN CENTRE</small><strong id="playActual">--</strong></div><div id="playEstimateBox"><small>PLAYS LIKE · EST.</small><strong id="playEstimate">--</strong></div></div><div id="playAdvice"><div class="stats"><div><small>WIND FORECAST</small><strong id="playWind">--</strong><p id="playWindDetail"></p></div><div><small>CLUB TO GREEN</small><strong id="playClub">--</strong><p id="playAim"></p></div></div><p id="playNote"></p><button class="full secondary" id="playRefresh">Refresh Wind</button></div><div style="display:flex;gap:6px"><button class="full" id="playLive">Live GPS</button><button class="full secondary" id="playDemo">Demo</button><button class="full secondary" id="playStop">Stop</button></div><p id="playGPS"></p>`;
+mapPanel.before(playQuick);
+const playTrack=document.createElement('section');
+playTrack.style.cssText='padding:12px;margin:8px 0';
+playTrack.innerHTML=`<small>SHOT TRACKING</small><select id="playShotClub" aria-label="Club used" style="width:100%;padding:10px;border-radius:10px;margin:8px 0"></select><div style="display:flex;gap:6px"><button class="full" id="playStart">Start</button><button class="full" id="playFinish">Finish</button><button class="full secondary" id="playCancel">Cancel</button></div><p id="playShotStatus"></p>`;
+mapPanel.after(playTrack);
+clubs.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;$('playShotClub').append(o)});
+$('playShotClub').onchange=()=>{$('shotClub').value=$('playShotClub').value};
+for(const [a,b] of [['playLive','live'],['playDemo','demo'],['playStop','stop'],['playRefresh','refreshWind'],['playStart','startShot'],['playFinish','finishShot'],['playCancel','cancelShot']]) $(a).onclick=()=>{$(b).click();updatePlayQuick()};
+// Keep the recommendation explicitly tied to green centre, not a tapped lay-up.
+function updatePlayQuick(){
+ const visible=atlasTab==='map';
+ playQuick.hidden=!visible;playTrack.hidden=!visible||!caddieEnabled;
+ if(!visible)return;
+ $('playAdvice').hidden=!caddieEnabled;$('playEstimateBox').hidden=!caddieEnabled;
+ const fresh=mode==='demo'||(mode==='live'&&pos&&pos.accuracy<=15&&Date.now()-latestFixTime<15000);
+ const actual=$('distance').textContent;
+ $('playActual').textContent=fresh&&actual!=='--'?actual+' yd':'--';
+ $('playGPS').textContent=mode==='demo'?'Demo · medal tee':fresh?'Live GPS · accuracy '+$('accuracy').textContent:mode==='live'?'Waiting for accurate GPS':'GPS stopped';
+ if(!caddieEnabled)return;
+ $('playEstimate').textContent=fresh&&$('playingDistance').textContent!=='--'?$('playingDistance').textContent+' yd':'--';
+ $('playClub').textContent=fresh?$('clubSuggestion').textContent:'--';
+ $('playAim').textContent=fresh?$('aimAdvice').textContent:'';
+ $('playWind').textContent=$('windSpeed').textContent;
+ $('playWindDetail').textContent=[$('windDirection').textContent,$('windGusts').textContent,$('windEffect').textContent,$('windCross').textContent].filter(Boolean).join(' · ');
+ $('playNote').textContent=fresh?$('caddieNote').textContent:'Accurate GPS or demo required for advice.';
+ $('playShotClub').value=$('shotClub').value;
+ $('playShotClub').disabled=$('shotClub').disabled;
+ for(const [a,b] of [['playStart','startShot'],['playFinish','finishShot'],['playCancel','cancelShot']]) $(a).disabled=$(b).disabled;
+ $('playShotStatus').textContent=$('shotDistance').textContent+' yd · '+$('shotStatus').textContent;
+}
+const v71Screen=updateAtlasScreen;
+updateAtlasScreen=function(){v71Screen();updatePlayQuick()};
+setInterval(updatePlayQuick,500);
+$('mapStartGPS').hidden=true;$('mapDemo').hidden=true;
+document.querySelector('footer').textContent='ATLAS GOLF V7.1 - ALL-IN-ONE PLAYING SCREEN';
+updateAtlasScreen();
+
 </script></body></html>
