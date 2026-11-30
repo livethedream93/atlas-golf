@@ -1,0 +1,3622 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><title>Atlas Golf</title><style>*{box-sizing:border-box}body{margin:0;background:#10291f;color:white;font:17px -apple-system,BlinkMacSystemFont,Arial,sans-serif;text-align:center}main{max-width:480px;margin:auto;padding:24px 16px}h1{color:#a7edb8;letter-spacing:4px;margin-bottom:5px}small{color:#b5cdbf}section{background:#1c3b2e;border:1px solid #355849;border-radius:20px;padding:20px;margin:16px 0}nav{display:flex;align-items:center;justify-content:space-between}button{border:0;border-radius:12px;padding:15px;background:#a7edb8;color:#10291f;font-size:17px;font-weight:bold;cursor:pointer}button:disabled{opacity:.35}.full{width:100%;margin:6px 0}.secondary{background:#355849;color:white}#distance{font-size:90px;font-weight:800;color:#a7edb8;overflow-wrap:anywhere}.stats{display:grid;grid-template-columns:1fr 1fr;gap:20px}.stats strong{display:block;font-size:24px;margin:8px}footer{margin:20px;color:#b5cdbf;font-size:12px}</style></head><body><main><h1>ATLAS GOLF</h1><small>INNELLAN GOLF CLUB · MEDAL TEES</small><section><nav><button id="prev">‹</button><div><h2 id="hole"></h2><div id="name"></div><small id="info"></small></div><button id="next">›</button></nav></section><section><small>CENTRE OF GREEN</small><div id="distance">--</div><small>YARDS</small><p id="mode">GPS not started</p></section><section class="stats"><div><small>MEDAL YARDAGE</small><strong id="yardage"></strong></div><div><small>TEE TO GREEN</small><strong id="elevation"></strong><small id="slope"></small></div><div><small>GPS ACCURACY</small><strong id="accuracy">--</strong></div><div><small>COURSE PAR</small><strong>64</strong></div></section><button class="full" id="live">Start Live GPS</button><button class="full secondary" id="demo">Demo Mode – From Tee</button><button class="full secondary" id="stop">Stop GPS</button><p id="status" role="status">Choose live GPS or demo mode.</p><footer>ATLAS GOLF V1.0 · Experimental rangefinder<br>Mapped green centres awaiting on-course verification</footer></main><script>
+const holes=[['Dhunan',371,4,3,52.89,22.45,78.06,61.85,12.02,70.35],['Dip',205,3,9,62.55,11.12,66.12,68.60,10.56,49.37],["Billy's Best",177,3,15,67.34,13.57,60.25,72.03,9.93,41.63],['Puzzle',140,3,17,73.89,9.81,39.69,70.38,13.99,54.82],['Cluniter',290,4,7,66.71,15.49,64.98,75.05,16.38,58.06],['Rubicon',427,4,1,76.05,18.33,61.96,64.34,21.57,81.28],["Paddy's Pond",271,4,11,66.37,18.86,71.67,59.09,24.17,89],['Knockamillie',200,3,13,58.41,23.27,87.75,62.13,15.40,75.71],['Wealls Wall',307,4,5,63.89,15.57,72.30,55.57,20.94,82.15]];
+const lat=s=>55+53/60+s/3600,lon=s=>-(4+57/60+s/3600),rad=x=>x*Math.PI/180;const $=id=>document.getElementById(id);let i=0,mode='idle',pos=null,watch=null;
+function yards(a,b,c,d){const x=Math.sin(rad(c-a)/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(rad(d-b)/2)**2;return Math.round(6371000*2*Math.asin(Math.sqrt(Math.min(1,x)))/0.9144)}
+function render(){const h=holes[i%9];$('hole').textContent='Hole '+(i+1);$('name').textContent=h[0];$('info').textContent='Par '+h[2]+' · SI '+(h[3]+(i>=9?1:0));$('yardage').textContent=h[1]+' yd';const e=h[9]-h[6];$('elevation').textContent=Math.abs(e).toFixed(1)+' m';$('slope').textContent=e>0?'UPHILL':'DOWNHILL';$('prev').disabled=i===0;$('next').disabled=i===17;$('distance').textContent=mode==='demo'?yards(lat(h[4]),lon(h[5]),lat(h[7]),lon(h[8])):mode==='live'&&pos?yards(pos.latitude,pos.longitude,lat(h[7]),lon(h[8])):'--';$('accuracy').textContent=mode==='demo'?'Demo':pos?Math.round(pos.accuracy/0.9144)+' yd':'--';$('mode').textContent=mode==='demo'?'DEMO – Medal tee':mode==='live'?(pos?'LIVE GPS':'Waiting for GPS'):'GPS not started'}
+function stop(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}pos=null;mode='idle'}
+$('prev').onclick=()=>{i=Math.max(0,i-1);render()};$('next').onclick=()=>{i=Math.min(17,i+1);render()};$('demo').onclick=()=>{stop();mode='demo';$('status').textContent='Simulated position at selected medal tee.';render()};$('stop').onclick=()=>{stop();$('status').textContent='GPS stopped.';render()};$('live').onclick=()=>{stop();if(!navigator.geolocation){$('status').textContent='GPS not supported.';render();return}mode='live';$('status').textContent='Waiting for location permission and GPS signal…';render();watch=navigator.geolocation.watchPosition(r=>{pos=r.coords;$('status').textContent='Updated '+new Date(r.timestamp).toLocaleTimeString()+(pos.accuracy>15?' · Low accuracy – use caution.':'');render()},e=>{pos=null;$('status').textContent='GPS unavailable: '+e.message;render()},{enableHighAccuracy:true,maximumAge:0,timeout:20000})};render();
+// ATLAS GOLF V2 - WIND INTELLIGENCE
+
+const windPanel = document.createElement('section');
+
+windPanel.innerHTML = `
+
+<small>WIND INTELLIGENCE</small>
+
+<div id="windArrow" style="font-size:52px;color:#a7edb8">-</div>
+
+<div id="windSpeed" style="font-size:32px;font-weight:bold">Loading...</div>
+
+<p id="windDirection"></p>
+
+<p id="windGusts"></p>
+
+<hr style="opacity:0.2">
+
+<strong id="windEffect"></strong>
+
+<p id="windCross"></p>
+
+<small id="windUpdated"></small>
+
+<button class="full secondary" id="refreshWind">Refresh Wind</button>
+
+`;
+
+$('live').before(windPanel);
+
+let atlasWind = null;
+
+function windBearing(a,b,c,d) {
+
+  const y = Math.sin(rad(d-b))*Math.cos(rad(c));
+
+  const x = Math.cos(rad(a))*Math.sin(rad(c))-
+
+    Math.sin(rad(a))*Math.cos(rad(c))*Math.cos(rad(d-b));
+
+  return (Math.atan2(y,x)*180/Math.PI+360)%360;
+
+}
+
+function updateWind() {
+
+  if (!atlasWind) return;
+
+  const h = holes[i%9];
+
+  const useGPS = mode === 'live' && pos;
+
+  const a = useGPS ? pos.latitude : lat(h[4]);
+
+  const b = useGPS ? pos.longitude : lon(h[5]);
+
+  const bearing = windBearing(a,b,lat(h[7]),lon(h[8]));
+
+  const speed = atlasWind.wind_speed_10m;
+
+  const direction = atlasWind.wind_direction_10m;
+
+  const angle = rad(direction-bearing);
+
+  const head = speed*Math.cos(angle);
+
+  const cross = speed*Math.sin(angle);
+
+  const compass = ['N','NE','E','SE','S','SW','W','NW'];
+
+  const dir = compass[Math.round(direction/45)%8];
+
+  $('windSpeed').textContent = Math.round(speed)+' mph';
+
+  $('windDirection').textContent = 'Wind from '+dir;
+
+  $('windGusts').textContent = 'Gusts '+Math.round(atlasWind.wind_gusts_10m)+' mph';
+
+  $('windArrow').textContent = '↑';
+
+  $('windArrow').style.transform = 'rotate('+((direction+180-bearing)%360)+'deg)';
+
+  $('windEffect').textContent = Math.abs(head)<1 ?
+
+    'Minimal head or tailwind' :
+
+    Math.round(Math.abs(head))+' mph '+(head>0?'HEADWIND':'TAILWIND');
+
+  $('windCross').textContent = Math.abs(cross)<1 ?
+
+    'Minimal crosswind' :
+
+    Math.round(Math.abs(cross))+' mph '+(cross>0?'RIGHT TO LEFT':'LEFT TO RIGHT');
+
+}
+
+async function loadAtlasWind() {
+
+  $('windUpdated').textContent = 'Updating wind...';
+
+  try {
+
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=55.9&longitude=-4.955&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph';
+
+    const response = await fetch(url);
+
+    if (!response.ok) throw new Error('Weather unavailable');
+
+    const data = await response.json();
+
+    atlasWind = data.current;
+
+    updateWind();
+
+    $('windUpdated').textContent = 'Forecast fetched '+new Date().toLocaleTimeString();
+
+  } catch(error) {
+
+    atlasWind = null;
+
+    $('windSpeed').textContent = 'Unavailable';
+
+    $('windArrow').textContent = '-';
+
+    $('windDirection').textContent = '';
+
+    $('windGusts').textContent = '';
+
+    $('windEffect').textContent = '';
+
+    $('windCross').textContent = '';
+
+    $('windUpdated').textContent = 'Tap Refresh Wind to retry';
+
+  }
+
+}
+
+const originalRender = render;
+
+render = function() {
+
+  originalRender();
+
+  updateWind();
+
+};
+
+$('refreshWind').onclick = loadAtlasWind;
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V2.0 - Experimental GPS and wind forecast';
+
+loadAtlasWind();
+
+setInterval(loadAtlasWind,600000);
+// ATLAS GOLF V3 - DIGITAL CADDIE
+
+let caddieEnabled = false;
+
+let bag = {};
+
+try {
+
+  bag = JSON.parse(localStorage.getItem('atlasBag')) || {};
+
+} catch(e) {
+
+  bag = {};
+
+}
+
+const clubs = [
+
+  'Driver','3 Wood','5 Wood','7 Wood',
+
+  '3 Hybrid','4 Hybrid','5 Hybrid',
+
+  '3 Iron','4 Iron','5 Iron','6 Iron',
+
+  '7 Iron','8 Iron','9 Iron',
+
+  'PW','GW','SW','LW'
+
+];
+
+const modePanel = document.createElement('section');
+
+modePanel.innerHTML = `
+
+<small>PLAYING MODE</small>
+
+<button class="full" id="medalMode">MEDAL MODE</button>
+
+<button class="full secondary" id="caddieMode">CADDIE MODE</button>
+
+<small id="playingModeInfo"></small>
+
+`;
+
+document.querySelector('main > section').before(modePanel);
+
+const caddiePanel = document.createElement('section');
+
+caddiePanel.innerHTML = `
+
+<small>DIGITAL CADDIE</small>
+
+<div id="playingDistance" style="font-size:65px;font-weight:bold;color:#a7edb8">--</div>
+
+<small>ESTIMATED PLAYING YARDS</small>
+
+<p id="windAdjustment"></p>
+
+<p id="elevationAdjustment"></p>
+
+<hr style="opacity:0.2">
+
+<small>SUGGESTED CLUB</small>
+
+<h2 id="clubSuggestion">--</h2>
+
+<p id="aimAdvice"></p>
+
+<small id="caddieNote"></small>
+
+`;
+
+windPanel.after(caddiePanel);
+
+const bagPanel = document.createElement('section');
+
+bagPanel.innerHTML = `
+
+<small>PERSONAL CLUB DISTANCES</small>
+
+<button class="full secondary" id="openBag">My Bag</button>
+
+<div id="bagEditor" hidden>
+
+<p>Enter your normal carry distances in yards. Leave unused clubs blank.</p>
+
+<div id="clubInputs"></div>
+
+<button class="full" id="saveBag">Save My Bag</button>
+
+<p id="bagStatus"></p>
+
+</div>
+
+`;
+
+caddiePanel.after(bagPanel);
+
+clubs.forEach((club,index)=>{
+
+  const row = document.createElement('div');
+
+  row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:10px';
+
+  const label = document.createElement('label');
+
+  label.textContent = club;
+
+  label.htmlFor = 'club'+index;
+
+  const input = document.createElement('input');
+
+  input.id = 'club'+index;
+
+  input.type = 'number';
+
+  input.inputMode = 'numeric';
+
+  input.min = 1;
+
+  input.max = 400;
+
+  input.placeholder = 'Yards';
+
+  input.value = bag[club] || '';
+
+  input.style.cssText = 'width:100px;padding:10px;border-radius:8px;border:0;font-size:18px';
+
+  row.append(label,input);
+
+  $('clubInputs').append(row);
+
+});
+
+$('openBag').onclick = ()=>{
+
+  $('bagEditor').hidden = !$('bagEditor').hidden;
+
+};
+
+$('saveBag').onclick = ()=>{
+
+  bag = {};
+
+  clubs.forEach((club,index)=>{
+
+    const value = Number($('club'+index).value);
+
+    if(value>0 && value<=400) bag[club]=value;
+
+  });
+
+  try {
+
+    localStorage.setItem('atlasBag',JSON.stringify(bag));
+
+    $('bagStatus').textContent = 'Your bag has been saved!';
+
+    $('bagEditor').hidden = true;
+
+  } catch(e) {
+
+    $('bagStatus').textContent = 'Saved for this session only.';
+
+  }
+
+  updateCaddie();
+
+};
+
+function signedYards(n){
+
+  return (n>0?'+':'')+Math.round(n)+' yd';
+
+}
+
+function updateCaddie(){
+
+  if(!caddieEnabled) return;
+
+  const h = holes[i%9];
+
+  const distance = Number($('distance').textContent);
+
+  $('playingDistance').textContent = '--';
+
+  $('clubSuggestion').textContent = '--';
+
+  $('windAdjustment').textContent = '';
+
+  $('elevationAdjustment').textContent = '';
+
+  $('aimAdvice').textContent = '';
+
+  $('caddieNote').textContent = '';
+
+  if(!Number.isFinite(distance)){
+
+    $('caddieNote').textContent = 'Start GPS or Demo Mode.';
+
+    return;
+
+  }
+
+  if(mode==='live' && distance>600){
+
+    $('caddieNote').textContent = 'Too far from green for a club recommendation.';
+
+    return;
+
+  }
+
+  if(mode==='live' && pos && pos.accuracy>15){
+
+    $('caddieNote').textContent = 'GPS accuracy too low for reliable advice.';
+
+    return;
+
+  }
+
+  if(!atlasWind){
+
+    $('caddieNote').textContent = 'Wind forecast unavailable. Refresh wind.';
+
+    return;
+
+  }
+
+  const a = mode==='live' && pos ? pos.latitude : lat(h[4]);
+
+  const b = mode==='live' && pos ? pos.longitude : lon(h[5]);
+
+  const bearing = windBearing(a,b,lat(h[7]),lon(h[8]));
+
+  const angle = rad(atlasWind.wind_direction_10m-bearing);
+
+  const head = atlasWind.wind_speed_10m*Math.cos(angle);
+
+  const cross = atlasWind.wind_speed_10m*Math.sin(angle);
+
+  const windFactor = head>=0 ? 0.01 : 0.005;
+
+  const windYards = Math.max(
+
+    -distance*0.25,
+
+    Math.min(distance*0.40,distance*head*windFactor)
+
+  );
+
+  let elevationYards = 0;
+
+  let elevationAvailable = false;
+
+  if(mode==='demo'){
+
+    elevationYards = (h[9]-h[6])/0.9144;
+
+    elevationAvailable = true;
+
+  }
+
+  if(mode==='live' && pos){
+
+    const teeDistance = yards(
+
+      pos.latitude,pos.longitude,
+
+      lat(h[4]),lon(h[5])
+
+    );
+
+    if(teeDistance<=10){
+
+      elevationYards = (h[9]-h[6])/0.9144;
+
+      elevationAvailable = true;
+
+    }
+
+  }
+
+  const playing = Math.max(
+
+    0,Math.round(distance+windYards+elevationYards)
+
+  );
+
+  $('playingDistance').textContent = playing;
+
+  $('windAdjustment').textContent =
+
+    'Wind adjustment: '+signedYards(windYards);
+
+  $('elevationAdjustment').textContent =
+
+    elevationAvailable
+
+    ? 'Elevation adjustment: '+signedYards(elevationYards)
+
+    : 'Elevation unavailable at current position';
+
+  const entries = Object.entries(bag);
+
+  if(distance<30){
+
+    $('clubSuggestion').textContent = 'Short game';
+
+  } else if(entries.length===0){
+
+    $('clubSuggestion').textContent = 'Set up My Bag';
+
+  } else {
+
+    entries.sort((a,b)=>
+
+      Math.abs(a[1]-playing)-Math.abs(b[1]-playing)
+
+    );
+
+    const longest = Math.max(...entries.map(x=>x[1]));
+
+    $('clubSuggestion').textContent =
+
+      playing>longest+10
+
+      ? 'Beyond normal carry range'
+
+      : entries[0][0]+' · '+entries[0][1]+' yd';
+
+  }
+
+  $('aimAdvice').textContent =
+
+    Math.abs(cross)<3
+
+    ? 'Minimal crosswind'
+
+    : cross>0
+
+      ? 'Consider aiming RIGHT'
+
+      : 'Consider aiming LEFT';
+
+  $('caddieNote').textContent =
+
+    'Experimental estimate. Check actual conditions, hazards and lie.';
+
+  if(!elevationAvailable){
+
+    $('caddieNote').textContent += ' Wind-only estimate.';
+
+  }
+
+}
+
+function setPlayingMode(enabled){
+
+  caddieEnabled = enabled;
+
+  windPanel.hidden = !enabled;
+
+  caddiePanel.hidden = !enabled;
+
+  bagPanel.hidden = !enabled;
+
+  $('elevation').parentElement.style.display =
+
+    enabled ? '' : 'none';
+
+  $('medalMode').className =
+
+    enabled ? 'full secondary' : 'full';
+
+  $('caddieMode').className =
+
+    enabled ? 'full' : 'full secondary';
+
+  $('playingModeInfo').textContent =
+
+    enabled
+
+    ? 'Practice mode - all assistance enabled'
+
+    : 'Distance only - check competition local rules';
+
+  updateCaddie();
+
+}
+
+$('medalMode').onclick = ()=>setPlayingMode(false);
+
+$('caddieMode').onclick = ()=>setPlayingMode(true);
+
+const v2Render = render;
+
+render = function(){
+
+  v2Render();
+
+  updateCaddie();
+
+};
+
+const v2LoadWind = loadAtlasWind;
+
+loadAtlasWind = async function(){
+
+  await v2LoadWind();
+
+  updateCaddie();
+
+};
+
+$('refreshWind').onclick = loadAtlasWind;
+
+setInterval(updateCaddie,2000);
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V3.0 - DIGITAL CADDIE | Experimental';
+
+setPlayingMode(false);
+
+// END ATLAS GOLF V3
+// ATLAS GOLF V4 - SHOT INTELLIGENCE
+
+let shotHistory = [];
+
+let activeShot = null;
+
+let latestFixTime = 0;
+
+try {
+
+  shotHistory = JSON.parse(
+
+    localStorage.getItem('atlasShots')
+
+  ) || [];
+
+} catch(e) {
+
+  shotHistory = [];
+
+}
+
+const shotPanel = document.createElement('section');
+
+shotPanel.innerHTML = `
+
+<small>SHOT INTELLIGENCE</small>
+
+<h2>Track Your Shot</h2>
+
+<select id="shotClub" style="width:100%;padding:14px;border-radius:12px;font-size:18px"></select>
+
+<div id="shotDistance" style="font-size:65px;font-weight:bold;color:#a7edb8">0</div>
+
+<small>SHOT YARDS</small>
+
+<p id="shotStatus">Start Live GPS to track a shot.</p>
+
+<button class="full" id="startShot">Start Shot</button>
+
+<button class="full" id="finishShot" disabled>Finish Shot</button>
+
+<button class="full secondary" id="cancelShot" disabled>Cancel Shot</button>
+
+`;
+
+bagPanel.after(shotPanel);
+
+const statsPanel = document.createElement('section');
+
+statsPanel.innerHTML = `
+
+<small>PERSONAL PERFORMANCE</small>
+
+<h2>My Club Statistics</h2>
+
+<div id="clubStats"></div>
+
+<button class="full secondary" id="showShots">Shot History</button>
+
+<div id="shotHistoryList" hidden></div>
+
+<p id="shotSaveStatus"></p>
+
+`;
+
+shotPanel.after(statsPanel);
+
+clubs.forEach(club=>{
+
+  const option = document.createElement('option');
+
+  option.value = club;
+
+  option.textContent = club;
+
+  $('shotClub').append(option);
+
+});
+
+function saveShotHistory(){
+
+  try {
+
+    localStorage.setItem(
+
+      'atlasShots',
+
+      JSON.stringify(shotHistory)
+
+    );
+
+    $('shotSaveStatus').textContent =
+
+      'Statistics saved on this device.';
+
+  } catch(e) {
+
+    $('shotSaveStatus').textContent =
+
+      'Storage unavailable. Session only.';
+
+  }
+
+}
+
+function renderShotStats(){
+
+  $('clubStats').replaceChildren();
+
+  $('shotHistoryList').replaceChildren();
+
+  if(shotHistory.length===0){
+
+    $('clubStats').textContent =
+
+      'No shots recorded yet.';
+
+  }
+
+  clubs.forEach(club=>{
+
+    const records = shotHistory.filter(
+
+      s=>s.club===club
+
+    );
+
+    if(!records.length) return;
+
+    const average = Math.round(
+
+      records.reduce((sum,s)=>sum+s.distance,0)
+
+      /records.length
+
+    );
+
+    const longest = Math.max(
+
+      ...records.map(s=>s.distance)
+
+    );
+
+    const row = document.createElement('div');
+
+    row.style.cssText =
+
+      'padding:15px 0;border-bottom:1px solid #355849;text-align:left';
+
+    row.innerHTML = `
+
+    <strong>${club}</strong>
+
+    <div style="font-size:30px;color:#a7edb8;font-weight:bold">
+
+    ${average} yd
+
+    </div>
+
+    <small>Average total distance</small>
+
+    <p>Longest: ${longest} yd</p>
+
+    <small>${records.length} shots recorded</small>
+
+    <div style="background:#355849;height:8px;border-radius:8px;margin-top:10px">
+
+    <div style="background:#a7edb8;height:8px;border-radius:8px;width:${Math.min(100,average/300*100)}%"></div>
+
+    </div>
+
+    `;
+
+    $('clubStats').append(row);
+
+  });
+
+  shotHistory.slice().reverse().forEach(s=>{
+
+    const row = document.createElement('div');
+
+    row.style.cssText =
+
+      'padding:15px 0;border-bottom:1px solid #355849';
+
+    const info = document.createElement('p');
+
+    info.textContent =
+
+      s.club+' - '+s.distance+' yd - Hole '+s.hole;
+
+    const date = document.createElement('small');
+
+    date.textContent =
+
+      new Date(s.date).toLocaleString();
+
+    const remove = document.createElement('button');
+
+    remove.className = 'full secondary';
+
+    remove.textContent = 'Delete Shot';
+
+    remove.onclick = ()=>{
+
+      if(!confirm('Delete this shot?')) return;
+
+      shotHistory = shotHistory.filter(
+
+        x=>x.id!==s.id
+
+      );
+
+      saveShotHistory();
+
+      renderShotStats();
+
+    };
+
+    row.append(info,date,remove);
+
+    $('shotHistoryList').append(row);
+
+  });
+
+}
+
+function shotGPSReady(){
+
+  return mode==='live' &&
+
+    pos &&
+
+    pos.accuracy<=10 &&
+
+    Date.now()-latestFixTime<15000;
+
+}
+
+function updateShotTracker(){
+
+  const ready = shotGPSReady();
+
+  $('startShot').disabled =
+
+    !ready || !!activeShot || !caddieEnabled;
+
+  $('finishShot').disabled =
+
+    !ready || !activeShot || !caddieEnabled;
+
+  $('cancelShot').disabled = !activeShot;
+
+  $('shotClub').disabled = !!activeShot;
+
+  if(activeShot && ready){
+
+    const distance = yards(
+
+      activeShot.lat,
+
+      activeShot.lon,
+
+      pos.latitude,
+
+      pos.longitude
+
+    );
+
+    $('shotDistance').textContent = distance;
+
+    $('shotStatus').textContent =
+
+      'Tracking '+activeShot.club+
+
+      ' - walk to your ball.';
+
+  } else if(activeShot){
+
+    $('shotStatus').textContent =
+
+      'Waiting for accurate GPS.';
+
+  }
+
+}
+
+$('startShot').onclick = ()=>{
+
+  if(!shotGPSReady() || !caddieEnabled) return;
+
+  activeShot = {
+
+    club:$('shotClub').value,
+
+    lat:pos.latitude,
+
+    lon:pos.longitude,
+
+    hole:i+1,
+
+    accuracy:pos.accuracy
+
+  };
+
+  $('shotDistance').textContent = '0';
+
+  updateShotTracker();
+
+};
+
+$('finishShot').onclick = ()=>{
+
+  if(!activeShot || !shotGPSReady() ||
+
+    !caddieEnabled) return;
+
+  const distance = yards(
+
+    activeShot.lat,
+
+    activeShot.lon,
+
+    pos.latitude,
+
+    pos.longitude
+
+  );
+
+  if(distance<15 || distance>400){
+
+    $('shotStatus').textContent =
+
+      'Distance outside tracking range. Check GPS or cancel.';
+
+    return;
+
+  }
+
+  if(!confirm(
+
+    'Save '+activeShot.club+
+
+    ' shot of '+distance+' yards?'
+
+  )) return;
+
+  shotHistory.push({
+
+    id:Date.now()+'-'+Math.random(),
+
+    club:activeShot.club,
+
+    hole:activeShot.hole,
+
+    distance:distance,
+
+    date:new Date().toISOString()
+
+  });
+
+  $('shotDistance').textContent = distance;
+
+  $('shotStatus').textContent =
+
+    activeShot.club+' - '+distance+' yards recorded!';
+
+  activeShot = null;
+
+  saveShotHistory();
+
+  renderShotStats();
+
+  updateShotTracker();
+
+};
+
+$('cancelShot').onclick = ()=>{
+
+  activeShot = null;
+
+  $('shotDistance').textContent = '0';
+
+  $('shotStatus').textContent = 'Shot cancelled.';
+
+  updateShotTracker();
+
+};
+
+$('showShots').onclick = ()=>{
+
+  $('shotHistoryList').hidden =
+
+    !$('shotHistoryList').hidden;
+
+};
+
+const v3Render = render;
+
+let lastShotPosition = null;
+
+render = function(){
+
+  if(pos && pos!==lastShotPosition){
+
+    latestFixTime = Date.now();
+
+    lastShotPosition = pos;
+
+  }
+
+  v3Render();
+
+  if(activeShot &&
+
+    (mode!=='live' || activeShot.hole!==i+1)){
+
+    activeShot = null;
+
+    $('shotStatus').textContent =
+
+      'Shot cancelled - GPS mode or hole changed.';
+
+    $('shotDistance').textContent = '0';
+
+  }
+
+  updateShotTracker();
+
+};
+
+const v3PlayingMode = setPlayingMode;
+
+setPlayingMode = function(enabled){
+
+  v3PlayingMode(enabled);
+
+  shotPanel.hidden = !enabled;
+
+  statsPanel.hidden = !enabled;
+
+  if(!enabled){
+
+    activeShot = null;
+
+    $('shotDistance').textContent = '0';
+
+    $('shotStatus').textContent = 'Ready for next shot.';
+
+  }
+
+  updateShotTracker();
+
+};
+
+setInterval(updateShotTracker,1000);
+
+renderShotStats();
+
+setPlayingMode(false);
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V4.0 - SHOT INTELLIGENCE | Experimental';
+
+// END ATLAS GOLF V4
+
+
+// ATLAS GOLF V5 - DIGITAL SCORECARD
+
+let currentRound = null;
+
+let roundHistory = [];
+
+try {
+
+  currentRound = JSON.parse(
+
+    localStorage.getItem('atlasCurrentRound')
+
+  ) || null;
+
+  roundHistory = JSON.parse(
+
+    localStorage.getItem('atlasRounds')
+
+  ) || [];
+
+} catch(e) {
+
+  currentRound = null;
+
+  roundHistory = [];
+
+}
+
+const scorePanel = document.createElement('section');
+
+scorePanel.innerHTML = `
+
+<small>DIGITAL SCORECARD</small>
+
+<div id="roundSetup">
+
+<h2>Start New Round</h2>
+
+<label for="roundLength">Round length</label>
+
+<select id="roundLength" style="width:100%;padding:12px;font-size:18px;border-radius:10px;margin:10px 0">
+
+<option value="18">18 Holes</option>
+
+<option value="9">9 Holes - First Nine</option>
+
+</select>
+
+<label for="playingHandicap">Playing handicap for this round</label>
+
+<input id="playingHandicap" type="number" min="-10" max="54" value="0" style="width:100%;padding:12px;font-size:18px;border-radius:10px;margin:10px 0">
+
+<small>For a plus handicap enter a negative number.</small>
+
+<button class="full" id="newRound">Start Round</button>
+
+</div>
+
+<div id="roundActive" hidden>
+
+<h2 id="scoreHole"></h2>
+
+<small id="scoreHoleInfo"></small>
+
+<p>STROKES</p>
+
+<div style="display:flex;align-items:center;justify-content:space-between">
+
+<button id="strokeMinus">−</button>
+
+<strong id="strokeCount" style="font-size:52px;color:#a7edb8">4</strong>
+
+<button id="strokePlus">+</button>
+
+</div>
+
+<p>PUTTS</p>
+
+<div style="display:flex;align-items:center;justify-content:space-between">
+
+<button id="puttMinus">−</button>
+
+<strong id="puttCount" style="font-size:36px">2</strong>
+
+<button id="puttPlus">+</button>
+
+</div>
+
+<p id="fairwayLabel">FAIRWAY ACCURACY</p>
+
+<select id="fairwayResult" style="width:100%;padding:12px;font-size:18px;border-radius:10px">
+
+<option value="">Not recorded</option>
+
+<option value="Hit">Hit</option>
+
+<option value="Left">Missed Left</option>
+
+<option value="Right">Missed Right</option>
+
+<option value="Other">Other Miss</option>
+
+</select>
+
+<p>
+
+<label>
+
+<input type="checkbox" id="greenHit" style="width:22px;height:22px">
+
+Green in regulation
+
+</label>
+
+</p>
+
+<hr style="opacity:0.2">
+
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+
+<div><small>GROSS</small><h2 id="holeGross"></h2></div>
+
+<div><small>NET</small><h2 id="holeNet"></h2></div>
+
+<div><small>POINTS</small><h2 id="holePoints" style="color:#a7edb8"></h2></div>
+
+</div>
+
+<button class="full" id="saveHole">Save Hole</button>
+
+<div style="display:flex;justify-content:space-between;gap:10px">
+
+<button class="secondary" id="scorePrev">‹ Previous</button>
+
+<button class="secondary" id="scoreNext">Next ›</button>
+
+</div>
+
+<hr style="opacity:0.2">
+
+<h2>Round Summary</h2>
+
+<div id="roundSummary"></div>
+
+<button class="full secondary" id="viewScorecard">View Scorecard</button>
+
+<div id="scorecardTable" hidden></div>
+
+<button class="full" id="finishRound">Finish Round</button>
+
+<button class="full secondary" id="discardRound">Discard Round</button>
+
+</div>
+
+<p id="roundStatus"></p>
+
+`;
+
+statsPanel.after(scorePanel);
+
+const historyPanel = document.createElement('section');
+
+historyPanel.innerHTML = `
+
+<small>ROUND HISTORY</small>
+
+<h2>My Golf Performance</h2>
+
+<div id="roundRecords"></div>
+
+`;
+
+scorePanel.after(historyPanel);
+
+let scoreIndex = 0;
+
+let strokes = 4;
+
+let putts = 2;
+
+function saveRounds(){
+
+  try {
+
+    localStorage.setItem(
+
+      'atlasCurrentRound',
+
+      JSON.stringify(currentRound)
+
+    );
+
+    localStorage.setItem(
+
+      'atlasRounds',
+
+      JSON.stringify(roundHistory)
+
+    );
+
+    $('roundStatus').textContent =
+
+      'Saved on this device.';
+
+    return true;
+
+  } catch(e) {
+
+    $('roundStatus').textContent =
+
+      'Storage unavailable - session only.';
+
+    return false;
+
+  }
+
+}
+
+function scoreSI(index,length){
+
+  const h = holes[index%9];
+
+  if(length===9){
+
+    return Math.ceil(h[3]/2);
+
+  }
+
+  return h[3]+(index>=9?1:0);
+
+}
+
+function handicapShots(index){
+
+  const handicap = currentRound.handicap;
+
+  const length = currentRound.length;
+
+  const si = scoreSI(index,length);
+
+  const base = Math.floor(
+
+    Math.abs(handicap)/length
+
+  );
+
+  const remainder = Math.abs(handicap)%length;
+
+  if(handicap>=0){
+
+    return base+(si<=remainder?1:0);
+
+  }
+
+  return -(base+(si>length-remainder?1:0));
+
+}
+
+function holeStableford(index,gross){
+
+  const par = holes[index%9][2];
+
+  return Math.max(
+
+    0,2+par+handicapShots(index)-gross
+
+  );
+
+}
+
+function updateScorePreview(){
+
+  if(!currentRound) return;
+
+  $('strokeCount').textContent = strokes;
+
+  $('puttCount').textContent = putts;
+
+  $('holeGross').textContent = strokes;
+
+  $('holeNet').textContent =
+
+    strokes-handicapShots(scoreIndex);
+
+  $('holePoints').textContent =
+
+    holeStableford(scoreIndex,strokes);
+
+}
+
+function roundTotals(round){
+
+  const records = Object.values(round.scores);
+
+  const sum = key => records.reduce(
+
+    (total,r)=>total+r[key],0
+
+  );
+
+  const fairways = records.filter(
+
+    r=>r.fairway
+
+  );
+
+  return {
+
+    played:records.length,
+
+    gross:sum('gross'),
+
+    net:sum('net'),
+
+    points:sum('points'),
+
+    par:sum('par'),
+
+    putts:sum('putts'),
+
+    gir:records.filter(r=>r.gir).length,
+
+    fairwaysHit:fairways.filter(
+
+      r=>r.fairway==='Hit'
+
+    ).length,
+
+    fairwaysRecorded:fairways.length
+
+  };
+
+}
+
+function updateRoundSummary(){
+
+  if(!currentRound) return;
+
+  const t = roundTotals(currentRound);
+
+  const relative = t.gross-t.par;
+
+  $('roundSummary').innerHTML = `
+
+  <p>${t.played} / ${currentRound.length} holes completed</p>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+
+  <div><small>GROSS</small><h2>${t.gross}</h2></div>
+
+  <div><small>NET</small><h2>${t.net}</h2></div>
+
+  <div><small>POINTS</small><h2>${t.points}</h2></div>
+
+  </div>
+
+  <p>Score to par: ${relative>0?'+':''}${relative}</p>
+
+  <p>Total putts: ${t.putts}</p>
+
+  <p>Greens in regulation: ${t.gir}/${t.played}</p>
+
+  <p>Fairways hit: ${t.fairwaysHit}/${t.fairwaysRecorded}</p>
+
+  `;
+
+  let table = `
+
+  <table style="width:100%;font-size:14px;margin-top:15px;border-collapse:collapse">
+
+  <tr>
+
+  <th>Hole</th><th>Par</th><th>Gross</th>
+
+  <th>Net</th><th>Pts</th>
+
+  </tr>
+
+  `;
+
+  for(let n=0;n<currentRound.length;n++){
+
+    const r = currentRound.scores[n];
+
+    table += `
+
+    <tr style="border-bottom:1px solid #355849;height:34px">
+
+    <td>${n+1}</td>
+
+    <td>${holes[n%9][2]}</td>
+
+    <td>${r?r.gross:'-'}</td>
+
+    <td>${r?r.net:'-'}</td>
+
+    <td>${r?r.points:'-'}</td>
+
+    </tr>
+
+    `;
+
+  }
+
+  $('scorecardTable').innerHTML =
+
+    table+'</table>';
+
+  $('finishRound').disabled =
+
+    t.played!==currentRound.length;
+
+}
+
+function loadScoreHole(){
+
+  if(!currentRound) return;
+
+  const h = holes[scoreIndex%9];
+
+  const saved = currentRound.scores[scoreIndex];
+
+  strokes = saved?saved.gross:h[2];
+
+  putts = saved?saved.putts:2;
+
+  $('scoreHole').textContent =
+
+    'Hole '+(scoreIndex+1)+' - '+h[0];
+
+  $('scoreHoleInfo').textContent =
+
+    'Par '+h[2]+
+
+    ' · SI '+scoreSI(scoreIndex,currentRound.length)+
+
+    ' · Handicap strokes '+handicapShots(scoreIndex);
+
+  $('fairwayResult').value =
+
+    saved?saved.fairway:'';
+
+  $('greenHit').checked =
+
+    saved?!!saved.gir:false;
+
+  $('fairwayResult').disabled = h[2]===3;
+
+  $('fairwayResult').hidden = h[2]===3;
+
+  $('fairwayLabel').hidden = h[2]===3;
+
+  $('scorePrev').disabled = scoreIndex===0;
+
+  $('scoreNext').disabled =
+
+    scoreIndex===currentRound.length-1;
+
+  $('saveHole').textContent =
+
+    saved?'Update Hole':'Save Hole';
+
+  currentRound.index = scoreIndex;
+
+  i = scoreIndex;
+
+  render();
+
+  updateScorePreview();
+
+  updateRoundSummary();
+
+}
+
+function showRound(){
+
+  $('roundSetup').hidden = !!currentRound;
+
+  $('roundActive').hidden = !currentRound;
+
+  if(currentRound){
+
+    scoreIndex = Math.max(
+
+      0,Math.min(
+
+        currentRound.length-1,
+
+        currentRound.index||0
+
+      )
+
+    );
+
+    loadScoreHole();
+
+  }
+
+}
+
+$('newRound').onclick = ()=>{
+
+  const handicap = Number(
+
+    $('playingHandicap').value
+
+  );
+
+  if(!Number.isInteger(handicap) ||
+
+    handicap < -10 || handicap > 54){
+
+    alert('Enter a valid whole-number playing handicap.');
+
+    return;
+
+  }
+
+  currentRound = {
+
+    id:Date.now().toString(),
+
+    date:new Date().toISOString(),
+
+    length:Number($('roundLength').value),
+
+    handicap:handicap,
+
+    index:0,
+
+    scores:{}
+
+  };
+
+  scoreIndex = 0;
+
+  saveRounds();
+
+  showRound();
+
+};
+
+$('strokeMinus').onclick = ()=>{
+
+  strokes = Math.max(1,strokes-1);
+
+  putts = Math.min(putts,strokes);
+
+  updateScorePreview();
+
+};
+
+$('strokePlus').onclick = ()=>{
+
+  strokes = Math.min(30,strokes+1);
+
+  updateScorePreview();
+
+};
+
+$('puttMinus').onclick = ()=>{
+
+  putts = Math.max(0,putts-1);
+
+  updateScorePreview();
+
+};
+
+$('puttPlus').onclick = ()=>{
+
+  putts = Math.min(strokes,putts+1);
+
+  updateScorePreview();
+
+};
+
+$('saveHole').onclick = ()=>{
+
+  if(!currentRound) return;
+
+  const h = holes[scoreIndex%9];
+
+  currentRound.scores[scoreIndex] = {
+
+    gross:strokes,
+
+    net:strokes-handicapShots(scoreIndex),
+
+    points:holeStableford(scoreIndex,strokes),
+
+    par:h[2],
+
+    putts:putts,
+
+    fairway:h[2]===3?'':$('fairwayResult').value,
+
+    gir:$('greenHit').checked
+
+  };
+
+  if(scoreIndex<currentRound.length-1){
+
+    scoreIndex++;
+
+  }
+
+  currentRound.index = scoreIndex;
+
+  saveRounds();
+
+  loadScoreHole();
+
+};
+
+$('scorePrev').onclick = ()=>{
+
+  scoreIndex = Math.max(0,scoreIndex-1);
+
+  loadScoreHole();
+
+  saveRounds();
+
+};
+
+$('scoreNext').onclick = ()=>{
+
+  scoreIndex = Math.min(
+
+    currentRound.length-1,scoreIndex+1
+
+  );
+
+  loadScoreHole();
+
+  saveRounds();
+
+};
+
+$('viewScorecard').onclick = ()=>{
+
+  $('scorecardTable').hidden =
+
+    !$('scorecardTable').hidden;
+
+};
+
+function renderRoundHistory(){
+
+  $('roundRecords').replaceChildren();
+
+  if(!roundHistory.length){
+
+    $('roundRecords').textContent =
+
+      'No completed rounds yet.';
+
+    return;
+
+  }
+
+  [9,18].forEach(length=>{
+
+    const rounds = roundHistory.filter(
+
+      r=>r.length===length
+
+    );
+
+    if(!rounds.length) return;
+
+    const best = Math.min(
+
+      ...rounds.map(r=>roundTotals(r).gross)
+
+    );
+
+    const title = document.createElement('p');
+
+    title.textContent =
+
+      length+'-hole personal best: '+best+' strokes';
+
+    $('roundRecords').append(title);
+
+  });
+
+  roundHistory.slice().reverse().forEach(r=>{
+
+    const t = roundTotals(r);
+
+    const row = document.createElement('div');
+
+    row.style.cssText =
+
+      'border-top:1px solid #355849;padding:15px 0';
+
+    const title = document.createElement('strong');
+
+    title.textContent =
+
+      new Date(r.date).toLocaleDateString()+
+
+      ' · '+r.length+' holes';
+
+    const details = document.createElement('p');
+
+    details.textContent =
+
+      'Gross '+t.gross+
+
+      ' · Net '+t.net+
+
+      ' · '+t.points+' points';
+
+    const extra = document.createElement('small');
+
+    extra.textContent =
+
+      'Putts '+t.putts+
+
+      ' · GIR '+t.gir+'/'+t.played+
+
+      ' · Fairways '+t.fairwaysHit+
+
+      '/'+t.fairwaysRecorded;
+
+    const remove = document.createElement('button');
+
+    remove.className = 'full secondary';
+
+    remove.textContent = 'Delete Round';
+
+    remove.onclick = ()=>{
+
+      if(!confirm('Delete this saved round?')) return;
+
+      roundHistory = roundHistory.filter(
+
+        x=>x.id!==r.id
+
+      );
+
+      saveRounds();
+
+      renderRoundHistory();
+
+    };
+
+    row.append(title,details,extra,remove);
+
+    $('roundRecords').append(row);
+
+  });
+
+}
+
+$('finishRound').onclick = ()=>{
+
+  if(!currentRound) return;
+
+  const t = roundTotals(currentRound);
+
+  if(t.played!==currentRound.length) return;
+
+  if(!confirm(
+
+    'Finish round? Gross '+t.gross+
+
+    ', Stableford '+t.points+' points.'
+
+  )) return;
+
+  roundHistory.push(currentRound);
+
+  currentRound = null;
+
+  saveRounds();
+
+  showRound();
+
+  renderRoundHistory();
+
+};
+
+$('discardRound').onclick = ()=>{
+
+  if(!confirm('Discard this unfinished round?')) return;
+
+  currentRound = null;
+
+  saveRounds();
+
+  showRound();
+
+};
+
+showRound();
+
+renderRoundHistory();
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V5.0 - DIGITAL SCORECARD | Experimental';
+
+// END ATLAS GOLF V5
+
+
+// ATLAS GOLF V6 - PROFESSIONAL INTERFACE
+
+const atlasStyle = document.createElement('style');
+
+atlasStyle.textContent = `
+
+main {
+
+  padding-bottom: 125px;
+
+}
+
+[hidden] {
+
+  display: none !important;
+
+}
+
+#atlasNavigation {
+
+  position: fixed;
+
+  bottom: 0;
+
+  left: 0;
+
+  right: 0;
+
+  z-index: 1000;
+
+  background: #10291f;
+
+  border-top: 1px solid #355849;
+
+  padding: 8px 5px;
+
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+
+  display: flex;
+
+  justify-content: center;
+
+  box-shadow: 0 -5px 25px rgba(0,0,0,.25);
+
+}
+
+.atlasTab {
+
+  flex: 1;
+
+  max-width: 100px;
+
+  background: transparent;
+
+  color: #b5cdbf;
+
+  padding: 10px 2px;
+
+  font-size: 12px;
+
+  border-radius: 12px;
+
+}
+
+.atlasTab.active {
+
+  background: #355849;
+
+  color: #a7edb8;
+
+}
+
+.atlasTabIcon {
+
+  display: block;
+
+  font-size: 24px;
+
+  margin-bottom: 5px;
+
+}
+
+#atlasScreenTitle {
+
+  font-size: 15px;
+
+  letter-spacing: 2px;
+
+  color: #a7edb8;
+
+  margin: 20px 0 0;
+
+}
+
+#atlasModeMessage {
+
+  padding: 25px;
+
+  line-height: 1.6;
+
+}
+
+#atlasQuickMode {
+
+  display: flex;
+
+  gap: 8px;
+
+  margin-top: 12px;
+
+}
+
+#atlasQuickMode button {
+
+  flex: 1;
+
+  font-size: 13px;
+
+  padding: 12px 5px;
+
+}
+
+#atlasTrackingBadge {
+
+  background: #355849;
+
+  padding: 10px;
+
+  border-radius: 10px;
+
+  margin: 10px 0;
+
+  font-size: 14px;
+
+}
+
+input, select {
+
+  font-size: 17px;
+
+}
+
+`;
+
+document.head.append(atlasStyle);
+
+const holePanel =
+
+  $('hole').closest('section');
+
+const distancePanel =
+
+  $('distance').closest('section');
+
+const gpsStatsPanel =
+
+  $('accuracy').closest('section');
+
+const gpsControls = [
+
+  $('live'),
+
+  $('demo'),
+
+  $('stop'),
+
+  $('status')
+
+];
+
+let atlasTab = 'gps';
+
+const screenTitle =
+
+  document.createElement('h2');
+
+screenTitle.id = 'atlasScreenTitle';
+
+holePanel.after(screenTitle);
+
+const modeMessage =
+
+  document.createElement('section');
+
+modeMessage.id = 'atlasModeMessage';
+
+screenTitle.after(modeMessage);
+
+const trackingBadge =
+
+  document.createElement('div');
+
+trackingBadge.id = 'atlasTrackingBadge';
+
+trackingBadge.hidden = true;
+
+holePanel.after(trackingBadge);
+
+const quickMode =
+
+  document.createElement('div');
+
+quickMode.id = 'atlasQuickMode';
+
+quickMode.append(
+
+  $('medalMode'),
+
+  $('caddieMode')
+
+);
+
+modePanel.insertBefore(
+
+  quickMode,
+
+  $('playingModeInfo')
+
+);
+
+modePanel.style.padding = '12px';
+
+const atlasNavigation =
+
+  document.createElement('div');
+
+atlasNavigation.id = 'atlasNavigation';
+
+const atlasTabs = [
+
+  ['gps','⌖','GPS'],
+
+  ['caddie','↗','Caddie'],
+
+  ['shots','◎','Shots'],
+
+  ['score','▤','Score'],
+
+  ['stats','▥','Stats']
+
+];
+
+atlasTabs.forEach(([id,icon,label])=>{
+
+  const button =
+
+    document.createElement('button');
+
+  button.className = 'atlasTab';
+
+  button.dataset.tab = id;
+
+  button.innerHTML = `
+
+  <span class="atlasTabIcon">${icon}</span>
+
+  ${label}
+
+  `;
+
+  button.onclick = ()=>{
+
+    atlasTab = id;
+
+    updateAtlasScreen();
+
+    window.scrollTo(0,0);
+
+  };
+
+  atlasNavigation.append(button);
+
+});
+
+document.body.append(atlasNavigation);
+
+function updateAtlasScreen(){
+
+  const gps = atlasTab==='gps';
+
+  const caddie = atlasTab==='caddie';
+
+  const shots = atlasTab==='shots';
+
+  const score = atlasTab==='score';
+
+  const stats = atlasTab==='stats';
+
+  distancePanel.hidden = !gps;
+
+  gpsStatsPanel.hidden = !gps;
+
+  gpsControls.forEach(element=>{
+
+    element.hidden = !gps;
+
+  });
+
+  windPanel.hidden =
+
+    !(caddie && caddieEnabled);
+
+  caddiePanel.hidden =
+
+    !(caddie && caddieEnabled);
+
+  bagPanel.hidden =
+
+    !(caddie && caddieEnabled);
+
+  shotPanel.hidden =
+
+    !(shots && caddieEnabled);
+
+  scorePanel.hidden = !score;
+
+  statsPanel.hidden =
+
+    !(stats && caddieEnabled);
+
+  historyPanel.hidden = !stats;
+
+  const titles = {
+
+    gps:'GPS RANGEFINDER',
+
+    caddie:'DIGITAL CADDIE',
+
+    shots:'SHOT INTELLIGENCE',
+
+    score:'DIGITAL SCORECARD',
+
+    stats:'MY PERFORMANCE'
+
+  };
+
+  screenTitle.textContent =
+
+    titles[atlasTab];
+
+  modeMessage.hidden = true;
+
+  if(!caddieEnabled && (caddie || shots)){
+
+    modeMessage.hidden = false;
+
+    modeMessage.innerHTML = `
+
+    <h2>Medal Mode Active</h2>
+
+    <p>This feature is disabled during Medal Mode.</p>
+
+    <small>Switch to Caddie Mode for practice rounds.</small>
+
+    `;
+
+  }
+
+  if(shots && caddieEnabled &&
+
+    mode!=='live'){
+
+    modeMessage.hidden = false;
+
+    modeMessage.innerHTML = `
+
+    <p>Live GPS is required to record shots.</p>
+
+    <button class="full" id="quickStartGPS">
+
+    Start Live GPS
+
+    </button>
+
+    `;
+
+    $('quickStartGPS').onclick = ()=>{
+
+      $('live').click();
+
+      updateAtlasScreen();
+
+    };
+
+  }
+
+  document.querySelectorAll(
+
+    '.atlasTab'
+
+  ).forEach(button=>{
+
+    const selected =
+
+      button.dataset.tab===atlasTab;
+
+    button.classList.toggle(
+
+      'active',selected
+
+    );
+
+    button.setAttribute(
+
+      'aria-pressed',
+
+      String(selected)
+
+    );
+
+  });
+
+}
+
+const v5PlayingMode = setPlayingMode;
+
+setPlayingMode = function(enabled){
+
+  v5PlayingMode(enabled);
+
+  updateAtlasScreen();
+
+};
+
+const v5Render = render;
+
+render = function(){
+
+  v5Render();
+
+  updateAtlasScreen();
+
+};
+
+function updateTrackingBadge(){
+
+  trackingBadge.hidden =
+
+    !activeShot || !caddieEnabled;
+
+  if(activeShot && caddieEnabled){
+
+    trackingBadge.textContent =
+
+      'Tracking '+activeShot.club+
+
+      ' · '+$('shotDistance').textContent+
+
+      ' yd';
+
+  }
+
+}
+
+setInterval(updateTrackingBadge,1000);
+
+// Keep scorecard and GPS hole navigation aligned
+
+$('prev').onclick = ()=>{
+
+  if(currentRound){
+
+    scoreIndex = Math.max(
+
+      0,scoreIndex-1
+
+    );
+
+    loadScoreHole();
+
+    saveRounds();
+
+  } else {
+
+    i = Math.max(0,i-1);
+
+    render();
+
+  }
+
+};
+
+$('next').onclick = ()=>{
+
+  if(currentRound){
+
+    scoreIndex = Math.min(
+
+      currentRound.length-1,
+
+      scoreIndex+1
+
+    );
+
+    loadScoreHole();
+
+    saveRounds();
+
+  } else {
+
+    i = Math.min(17,i+1);
+
+    render();
+
+  }
+
+};
+
+const v6LoadScoreHole = loadScoreHole;
+
+loadScoreHole = function(){
+
+  v6LoadScoreHole();
+
+  if(currentRound){
+
+    $('prev').disabled =
+
+      scoreIndex===0;
+
+    $('next').disabled =
+
+      scoreIndex===currentRound.length-1;
+
+  }
+
+};
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V6.0 - PROFESSIONAL INTERFACE';
+
+updateAtlasScreen();
+
+updateTrackingBadge();
+
+// END ATLAS GOLF V6
+
+
+// ATLAS GOLF V6.1 - DATA PROTECTION
+
+const atlasVersion = '7.1';
+
+const settingsPanel = document.createElement('section');
+
+settingsPanel.innerHTML = `
+
+<small>ATLAS GOLF SETTINGS</small>
+
+<h2>My Data</h2>
+
+<p>Protect your personal golf statistics.</p>
+
+<div id="backupSummary"></div>
+
+<button class="full" id="exportAtlas">
+
+Export Backup
+
+</button>
+
+<button class="full secondary" id="importAtlas">
+
+Restore Backup
+
+</button>
+
+<input type="file" id="atlasBackupFile"
+
+accept=".json,application/json" hidden>
+
+<p id="backupStatus" role="status"></p>
+
+<hr style="opacity:0.2">
+
+<h2>Software Updates</h2>
+
+<p>Installed version: V7.1</p>
+
+<button class="full" id="checkAtlasUpdate">
+
+Check for Updates
+
+</button>
+
+<button class="full secondary" id="refreshAtlas">
+
+Refresh App
+
+</button>
+
+<p id="atlasUpdateStatus" role="status"></p>
+
+<hr style="opacity:0.2">
+
+<h2>About Atlas Golf</h2>
+
+<p>Built for golfers at Innellan Golf Club.</p>
+
+<small>
+
+GPS distances, weather forecasts and club
+
+recommendations are experimental.
+
+</small>
+
+<p><small>
+
+Your personal golf data is stored on this device.
+
+Keep regular backups.
+
+</small></p>
+
+`;
+
+historyPanel.after(settingsPanel);
+
+const settingsButton =
+
+  document.createElement('button');
+
+settingsButton.className = 'atlasTab';
+
+settingsButton.dataset.tab = 'settings';
+
+settingsButton.innerHTML = `
+
+<span class="atlasTabIcon">⚙</span>
+
+Settings
+
+`;
+
+settingsButton.onclick = ()=>{
+
+  atlasTab = 'settings';
+
+  updateAtlasScreen();
+
+  window.scrollTo(0,0);
+
+};
+
+atlasNavigation.append(settingsButton);
+
+function updateBackupSummary(){
+
+  $('backupSummary').innerHTML = `
+
+  <p>Clubs configured: ${Object.keys(bag).length}</p>
+
+  <p>Shots recorded: ${shotHistory.length}</p>
+
+  <p>Completed rounds: ${roundHistory.length}</p>
+
+  <p>Unfinished round: ${currentRound?'Yes':'No'}</p>
+
+  `;
+
+}
+
+function createAtlasBackup(){
+
+  return {
+
+    app:'Atlas Golf',
+
+    version:atlasVersion,
+
+    schema:1,
+
+    exported:new Date().toISOString(),
+
+    bag:bag,
+
+    shots:shotHistory,
+
+    rounds:roundHistory,
+
+    currentRound:currentRound
+
+  };
+
+}
+
+$('exportAtlas').onclick = async ()=>{
+
+  try {
+
+    const backup = createAtlasBackup();
+
+    const filename =
+
+      'Atlas-Golf-Backup-'+
+
+      new Date().toISOString().slice(0,10)+
+
+      '.json';
+
+    const file = new File(
+
+      [JSON.stringify(backup,null,2)],
+
+      filename,
+
+      {type:'application/json'}
+
+    );
+
+    if(navigator.canShare &&
+
+      navigator.canShare({files:[file]})){
+
+      await navigator.share({
+
+        files:[file],
+
+        title:'Atlas Golf Backup'
+
+      });
+
+      $('backupStatus').textContent =
+
+        'Check that your backup was saved in Files.';
+
+    } else {
+
+      const url = URL.createObjectURL(file);
+
+      const link = document.createElement('a');
+
+      link.href = url;
+
+      link.download = filename;
+
+      document.body.append(link);
+
+      link.click();
+
+      link.remove();
+
+      setTimeout(()=>{
+
+        URL.revokeObjectURL(url);
+
+      },30000);
+
+      $('backupStatus').textContent =
+
+        'Backup download requested. Check Files.';
+
+    }
+
+  } catch(e){
+
+    $('backupStatus').textContent =
+
+      'Backup cancelled or unavailable.';
+
+  }
+
+};
+
+$('importAtlas').onclick = ()=>{
+
+  $('atlasBackupFile').value = '';
+
+  $('atlasBackupFile').click();
+
+};
+
+function validAtlasRound(r){
+
+  if(!r || typeof r!=='object') return false;
+
+  if(![9,18].includes(r.length)) return false;
+
+  if(!Number.isInteger(r.handicap) ||
+
+    r.handicap < -10 ||
+
+    r.handicap > 54) return false;
+
+  if(typeof r.id!=='string' ||
+
+    !Number.isFinite(Date.parse(r.date))) return false;
+
+  if(!r.scores ||
+
+    typeof r.scores!=='object' ||
+
+    Array.isArray(r.scores)) return false;
+
+  if(!Number.isInteger(r.index) ||
+
+    r.index<0 || r.index>=r.length) return false;
+
+  return Object.entries(r.scores).every(([k,s])=>{
+
+    const n = Number(k);
+
+    if(!Number.isInteger(n) ||
+
+      n<0 || n>=r.length ||
+
+      String(n)!==k || !s) return false;
+
+    return Number.isInteger(s.gross) &&
+
+      s.gross>=1 && s.gross<=30 &&
+
+      Number.isInteger(s.net) &&
+
+      Number.isInteger(s.points) &&
+
+      s.points>=0 &&
+
+      s.par===holes[n%9][2] &&
+
+      Number.isInteger(s.putts) &&
+
+      s.putts>=0 && s.putts<=s.gross &&
+
+      typeof s.gir==='boolean' &&
+
+      ['', 'Hit','Left','Right','Other'].includes(s.fairway);
+
+  });
+
+}
+
+function validAtlasBackup(data){
+
+  if(!data ||
+
+    data.app!=='Atlas Golf' ||
+
+    data.schema!==1) return false;
+
+  if(!data.bag ||
+
+    typeof data.bag!=='object' ||
+
+    Array.isArray(data.bag)) return false;
+
+  const validBag = Object.entries(data.bag)
+
+    .every(([club,distance])=>
+
+      clubs.includes(club) &&
+
+      Number.isFinite(distance) &&
+
+      distance>0 && distance<=400
+
+    );
+
+  if(!validBag) return false;
+
+  if(!Array.isArray(data.shots) ||
+
+    !Array.isArray(data.rounds)) return false;
+
+  const validShots = data.shots.every(s=>
+
+    s &&
+
+    typeof s.id==='string' &&
+
+    clubs.includes(s.club) &&
+
+    Number.isInteger(s.distance) &&
+
+    s.distance>=15 && s.distance<=400 &&
+
+    Number.isInteger(s.hole) &&
+
+    s.hole>=1 && s.hole<=18 &&
+
+    Number.isFinite(Date.parse(s.date))
+
+  );
+
+  if(!validShots) return false;
+
+  if(!data.rounds.every(r=>
+
+    validAtlasRound(r) &&
+
+    Object.keys(r.scores).length===r.length
+
+  )) return false;
+
+  return data.currentRound===null ||
+
+    validAtlasRound(data.currentRound);
+
+}
+
+$('atlasBackupFile').onchange = async ()=>{
+
+  const file = $('atlasBackupFile').files[0];
+
+  if(!file) return;
+
+  if(file.size>5000000){
+
+    $('backupStatus').textContent =
+
+      'Backup file is too large.';
+
+    return;
+
+  }
+
+  try {
+
+    const data = JSON.parse(await file.text());
+
+    if(!validAtlasBackup(data)){
+
+      $('backupStatus').textContent =
+
+        'Invalid or unsupported Atlas Golf backup.';
+
+      return;
+
+    }
+
+    if(!confirm(
+
+      'Restore this backup? It will replace your current clubs, shots and rounds. Export your existing data first if needed.'
+
+    )) return;
+
+    const values = {
+
+      atlasBag:JSON.stringify(data.bag),
+
+      atlasShots:JSON.stringify(data.shots),
+
+      atlasRounds:JSON.stringify(data.rounds),
+
+      atlasCurrentRound:JSON.stringify(data.currentRound)
+
+    };
+
+    const previous = {};
+
+    Object.keys(values).forEach(key=>{
+
+      previous[key] = localStorage.getItem(key);
+
+    });
+
+    try {
+
+      Object.entries(values).forEach(([key,value])=>{
+
+        localStorage.setItem(key,value);
+
+      });
+
+    } catch(error){
+
+      Object.entries(previous).forEach(([key,value])=>{
+
+        if(value===null){
+
+          localStorage.removeItem(key);
+
+        } else {
+
+          localStorage.setItem(key,value);
+
+        }
+
+      });
+
+      throw error;
+
+    }
+
+    bag = data.bag;
+
+    shotHistory = data.shots;
+
+    roundHistory = data.rounds;
+
+    currentRound = data.currentRound;
+
+    activeShot = null;
+
+    $('shotDistance').textContent = '0';
+
+    clubs.forEach((club,index)=>{
+
+      $('club'+index).value = bag[club] || '';
+
+    });
+
+    renderShotStats();
+
+    renderRoundHistory();
+
+    showRound();
+
+    updateCaddie();
+
+    updateShotTracker();
+
+    updateTrackingBadge();
+
+    updateBackupSummary();
+
+    $('backupStatus').textContent =
+
+      'Backup restored successfully!';
+
+  } catch(e){
+
+    $('backupStatus').textContent =
+
+      'Unable to restore backup. Check file and storage.';
+
+  }
+
+};
+
+$('checkAtlasUpdate').onclick = async ()=>{
+
+  $('atlasUpdateStatus').textContent =
+
+    'Checking for updates...';
+
+  try {
+
+    const url = new URL(
+
+      'index.html',
+
+      window.location.href
+
+    );
+
+    url.searchParams.set(
+
+      'updateCheck',Date.now()
+
+    );
+
+    const response = await fetch(
+
+      url.href,{cache:'no-store'}
+
+    );
+
+    if(!response.ok) throw new Error();
+
+    const source = await response.text();
+
+    const match = source.match(
+
+      /const atlasVersion\s*=\s*['"]([0-9.]+)['"]/
+
+    );
+
+    if(!match){
+
+      $('atlasUpdateStatus').textContent =
+
+        'Published version could not be identified.';
+
+      return;
+
+    }
+
+    const remoteVersion = match[1];
+
+    const remote = remoteVersion.split('.').map(Number);
+
+    const local = atlasVersion.split('.').map(Number);
+
+    let newer = false;
+
+    for(let n=0;n<Math.max(remote.length,local.length);n++){
+
+      const a = remote[n]||0;
+
+      const b = local[n]||0;
+
+      if(a!==b){
+
+        newer = a>b;
+
+        break;
+
+      }
+
+    }
+
+    $('atlasUpdateStatus').textContent =
+
+      newer
+
+      ? 'V'+remoteVersion+' available! Tap Refresh App.'
+
+      : 'No newer version found.';
+
+  } catch(e){
+
+    $('atlasUpdateStatus').textContent =
+
+      'Unable to check. Check your internet connection.';
+
+  }
+
+};
+
+$('refreshAtlas').onclick = ()=>{
+
+  if(activeShot){
+
+    alert('Finish or cancel your active shot first.');
+
+    return;
+
+  }
+
+  if(!confirm(
+
+    'Refresh Atlas Golf? Save any unfinished hole edits first.'
+
+  )) return;
+
+  const url = new URL(window.location.href);
+
+  url.searchParams.set(
+
+    'refresh',Date.now()
+
+  );
+
+  window.location.replace(url.href);
+
+};
+
+const v61Screen = updateAtlasScreen;
+
+updateAtlasScreen = function(){
+
+  v61Screen();
+
+  settingsPanel.hidden =
+
+    atlasTab!=='settings';
+
+  if(atlasTab==='settings'){
+
+    screenTitle.textContent = 'SETTINGS';
+
+    updateBackupSummary();
+
+  }
+
+};
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V6.1 - DATA PROTECTION';
+
+updateAtlasScreen();
+
+// END ATLAS GOLF V6.1
+
+
+ 
+
+// ATLAS GOLF V7 - INTERACTIVE COURSE MAP
+
+const mapPanel = document.createElement('section');
+
+mapPanel.innerHTML = `
+
+<small>INTERACTIVE COURSE MAP</small>
+
+<h2 id="mapHoleTitle"></h2>
+
+<div id="mapUnavailable" hidden>
+
+<p>This hole has not been mapped yet.</p>
+
+<small>Hole 1 and 10 are currently available.</small>
+
+</div>
+
+<div id="mapContent">
+
+<svg id="atlasCourseMap"
+
+viewBox="0 0 300 440"
+
+style="width:100%;background:#10291f;border-radius:15px;touch-action:manipulation">
+
+<rect width="300" height="440" fill="#294735"/>
+
+<path d="M110 402 Q70 365 100 300
+
+Q125 235 118 180 Q130 110 115 65
+
+Q150 12 185 65 Q210 120 182 180
+
+Q175 240 190 300 Q175 365 185 402 Z"
+
+fill="#64895a" stroke="#8baa76" stroke-width="2"/>
+
+<path d="M132 375 Q108 320 135 260
+
+Q155 205 140 155 L138 85
+
+Q150 60 165 85 L165 155
+
+Q180 220 157 280 L168 375 Z"
+
+fill="#91b579"/>
+
+<ellipse cx="150" cy="50" rx="27" ry="22"
+
+fill="#b3d7a1" stroke="#d9efcd" stroke-width="2"/>
+
+<rect x="136" y="381" width="28" height="18"
+
+rx="4" fill="#c7dab4"/>
+
+<path d="M195 12 L199 48 L193 82 L185 100"
+
+stroke="#ffbd79" stroke-width="4"
+
+stroke-dasharray="6 4" fill="none"/>
+
+<text x="210" y="55" fill="#ffdfb7"
+
+font-size="11">OOB</text>
+
+<path d="M150 50 V26 L168 32 L150 38"
+
+stroke="white" stroke-width="2" fill="white"/>
+
+<text x="150" y="423" fill="white"
+
+font-size="12" text-anchor="middle">MEDAL TEE</text>
+
+<line id="mapTargetLine" stroke="white"
+
+stroke-width="2" stroke-dasharray="5 5"
+
+visibility="hidden"/>
+
+<line id="mapGreenLine" stroke="#e9db92"
+
+stroke-width="2" stroke-dasharray="5 5"
+
+visibility="hidden"/>
+
+<circle id="mapTarget" r="7" fill="white"
+
+stroke="#10291f" stroke-width="2"
+
+visibility="hidden"/>
+
+<circle id="mapPlayer" r="9" fill="#329aff"
+
+stroke="white" stroke-width="3"
+
+visibility="hidden"/>
+
+</svg>
+
+<p style="font-size:13px">
+
+🔵 Your position · ⚪ Target
+
+</p>
+
+<small>Dashed orange line: approximate OOB</small>
+
+<div class="stats" style="margin-top:20px">
+
+<div>
+
+<small>TO TARGET</small>
+
+<strong id="mapTargetYards">--</strong>
+
+</div>
+
+<div>
+
+<small>TARGET TO GREEN</small>
+
+<strong id="mapRemainingYards">--</strong>
+
+</div>
+
+</div>
+
+<p id="mapStatus" role="status"></p>
+
+<button class="full secondary" id="clearMapTarget">
+
+Clear Target
+
+</button>
+
+<button class="full" id="mapStartGPS">
+
+Start Live GPS
+
+</button>
+
+<button class="full secondary" id="mapDemo">
+
+Demo Mode
+
+</button>
+
+<p><small>
+
+Experimental schematic. Tap the map to select a
+
+target. Boundaries and fairway shapes are approximate.
+
+Not for determining whether a ball is out of bounds.
+
+</small></p>
+
+</div>
+
+`;
+
+settingsPanel.before(mapPanel);
+
+const mapButton = document.createElement('button');
+
+mapButton.className = 'atlasTab';
+
+mapButton.dataset.tab = 'map';
+
+mapButton.innerHTML = `
+
+<span class="atlasTabIcon">◇</span>
+
+Map
+
+`;
+
+mapButton.onclick = ()=>{
+
+  atlasTab = 'map';
+
+  updateAtlasScreen();
+
+  window.scrollTo(0,0);
+
+};
+
+atlasNavigation.insertBefore(
+
+  mapButton,
+
+  atlasNavigation.children[1]
+
+);
+
+let atlasMapTarget = null;
+
+let atlasMapLastHole = -1;
+
+const mapTee = {
+
+  lat:lat(holes[0][4]),
+
+  lon:lon(holes[0][5])
+
+};
+
+const mapGreen = {
+
+  lat:lat(holes[0][7]),
+
+  lon:lon(holes[0][8])
+
+};
+
+const mapCos = Math.cos(rad(mapTee.lat));
+
+const mapEast =
+
+  (mapGreen.lon-mapTee.lon)*111320*mapCos;
+
+const mapNorth =
+
+  (mapGreen.lat-mapTee.lat)*111320;
+
+const mapLength = Math.hypot(mapEast,mapNorth);
+
+const mapUnitEast = mapEast/mapLength;
+
+const mapUnitNorth = mapNorth/mapLength;
+
+const mapScale = 340/mapLength;
+
+function mapProject(a,b){
+
+  const east =
+
+    (b-mapTee.lon)*111320*mapCos;
+
+  const north =
+
+    (a-mapTee.lat)*111320;
+
+  const along =
+
+    east*mapUnitEast+north*mapUnitNorth;
+
+  const right =
+
+    east*mapUnitNorth-north*mapUnitEast;
+
+  return {
+
+    x:150+right*mapScale,
+
+    y:390-along*mapScale
+
+  };
+
+}
+
+function mapUnproject(x,y){
+
+  const along = (390-y)/mapScale;
+
+  const right = (x-150)/mapScale;
+
+  const east =
+
+    along*mapUnitEast+right*mapUnitNorth;
+
+  const north =
+
+    along*mapUnitNorth-right*mapUnitEast;
+
+  return {
+
+    lat:mapTee.lat+north/111320,
+
+    lon:mapTee.lon+east/(111320*mapCos)
+
+  };
+
+}
+
+function mapPosition(){
+
+  if(mode==='demo') return mapTee;
+
+  if(mode==='live' && pos &&
+
+     pos.accuracy<=15 &&
+
+     Date.now()-latestFixTime<15000){
+
+    return {
+
+      lat:pos.latitude,
+
+      lon:pos.longitude
+
+    };
+
+  }
+
+  return null;
+
+}
+
+function mapCircle(id,p){
+
+  const circle = $(id);
+
+  circle.setAttribute(
+
+    'visibility',p?'visible':'hidden'
+
+  );
+
+  if(!p) return;
+
+  circle.setAttribute('cx',p.x);
+
+  circle.setAttribute('cy',p.y);
+
+}
+
+function mapLine(id,a,b){
+
+  const line = $(id);
+
+  line.setAttribute(
+
+    'visibility',a&&b?'visible':'hidden'
+
+  );
+
+  if(!a || !b) return;
+
+  line.setAttribute('x1',a.x);
+
+  line.setAttribute('y1',a.y);
+
+  line.setAttribute('x2',b.x);
+
+  line.setAttribute('y2',b.y);
+
+}
+
+function renderAtlasMap(){
+
+  if(atlasTab!=='map') return;
+
+  $('mapHoleTitle').textContent =
+
+    'Hole '+(i+1)+' - '+holes[i%9][0];
+
+  if(atlasMapLastHole!==i){
+
+    atlasMapTarget = null;
+
+    atlasMapLastHole = i;
+
+  }
+
+  const available = i%9===0;
+
+  $('mapUnavailable').hidden = available;
+
+  $('mapContent').hidden = !available;
+
+  if(!available) return;
+
+  const player = mapPosition();
+
+  let point = player
+
+    ? mapProject(player.lat,player.lon)
+
+    : null;
+
+  const onMap = point &&
+
+    point.x>=0 && point.x<=300 &&
+
+    point.y>=0 && point.y<=440;
+
+  if(!onMap) point = null;
+
+  mapCircle('mapPlayer',point);
+
+  $('mapStatus').textContent =
+
+    mode==='demo'
+
+    ? 'Demo position at medal tee.'
+
+    : !player
+
+    ? 'Waiting for accurate GPS.'
+
+    : !onMap
+
+    ? 'Your GPS position is outside this map.'
+
+    : 'Live GPS position displayed.';
+
+  const target = atlasMapTarget;
+
+  mapCircle('mapTarget',target);
+
+  mapLine('mapTargetLine',point,target);
+
+  mapLine('mapGreenLine',target,{x:150,y:50});
+
+  $('mapTargetYards').textContent = '--';
+
+  $('mapRemainingYards').textContent = '--';
+
+  if(target){
+
+    const location =
+
+      mapUnproject(target.x,target.y);
+
+    $('mapRemainingYards').textContent =
+
+      yards(location.lat,location.lon,
+
+        mapGreen.lat,mapGreen.lon)+' yd';
+
+    if(player && onMap){
+
+      $('mapTargetYards').textContent =
+
+        yards(player.lat,player.lon,
+
+          location.lat,location.lon)+' yd';
+
+    }
+
+  }
+
+}
+
+$('atlasCourseMap').addEventListener('click',e=>{
+
+  const svg = $('atlasCourseMap');
+
+  const matrix = svg.getScreenCTM();
+
+  if(!matrix) return;
+
+  const p = svg.createSVGPoint();
+
+  p.x = e.clientX;
+
+  p.y = e.clientY;
+
+  const target =
+
+    p.matrixTransform(matrix.inverse());
+
+  if(target.x<0 || target.x>300 ||
+
+     target.y<0 || target.y>440) return;
+
+  atlasMapTarget = {
+
+    x:target.x,
+
+    y:target.y
+
+  };
+
+  renderAtlasMap();
+
+});
+
+$('clearMapTarget').onclick = ()=>{
+
+  atlasMapTarget = null;
+
+  renderAtlasMap();
+
+};
+
+$('mapStartGPS').onclick = ()=>{
+
+  $('live').click();
+
+  renderAtlasMap();
+
+};
+
+$('mapDemo').onclick = ()=>{
+
+  $('demo').click();
+
+  renderAtlasMap();
+
+};
+
+const v61MapScreen = updateAtlasScreen;
+
+updateAtlasScreen = function(){
+
+  v61MapScreen();
+
+  mapPanel.hidden = atlasTab!=='map';
+
+  if(atlasTab==='map'){
+
+    screenTitle.textContent = 'COURSE MAP';
+
+    renderAtlasMap();
+
+  }
+
+};
+
+setInterval(renderAtlasMap,1000);
+
+document.querySelector('footer').textContent =
+
+  'ATLAS GOLF V7.0 - COURSE MAPPING';
+
+updateAtlasScreen();
+
+// END ATLAS GOLF V7
+// ATLAS GOLF V7.1 - ALL-IN-ONE PLAYING SCREEN
+const playStyle=document.createElement('style');
+playStyle.textContent=`#playQuick{padding:12px;margin:8px 0} #playQuick .stats{gap:8px} #playQuick p{margin:6px 0;font-size:14px} #playQuick strong{font-size:25px} #playQuick button{padding:10px;font-size:14px} #playQuick select{width:100%;padding:10px;border-radius:10px} #atlasCourseMap{max-height:38vh} #mapHoleTitle{font-size:18px;margin:8px 0} #mapPanelCompact{padding:12px} #playQuick [hidden]{display:none!important}`;
+document.head.append(playStyle);
+mapPanel.id='mapPanelCompact';
+const playQuick=document.createElement('section');
+playQuick.id='playQuick';
+playQuick.innerHTML=`<div class="stats"><div><small>GREEN CENTRE</small><strong id="playActual">--</strong></div><div id="playEstimateBox"><small>PLAYS LIKE · EST.</small><strong id="playEstimate">--</strong></div></div><div id="playAdvice"><div class="stats"><div><small>WIND FORECAST</small><strong id="playWind">--</strong><p id="playWindDetail"></p></div><div><small>CLUB TO GREEN</small><strong id="playClub">--</strong><p id="playAim"></p></div></div><p id="playNote"></p><button class="full secondary" id="playRefresh">Refresh Wind</button></div><div style="display:flex;gap:6px"><button class="full" id="playLive">Live GPS</button><button class="full secondary" id="playDemo">Demo</button><button class="full secondary" id="playStop">Stop</button></div><p id="playGPS"></p>`;
+mapPanel.before(playQuick);
+const playTrack=document.createElement('section');
+playTrack.style.cssText='padding:12px;margin:8px 0';
+playTrack.innerHTML=`<small>SHOT TRACKING</small><select id="playShotClub" aria-label="Club used" style="width:100%;padding:10px;border-radius:10px;margin:8px 0"></select><div style="display:flex;gap:6px"><button class="full" id="playStart">Start</button><button class="full" id="playFinish">Finish</button><button class="full secondary" id="playCancel">Cancel</button></div><p id="playShotStatus"></p>`;
+mapPanel.after(playTrack);
+clubs.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;$('playShotClub').append(o)});
+$('playShotClub').onchange=()=>{$('shotClub').value=$('playShotClub').value};
+for(const [a,b] of [['playLive','live'],['playDemo','demo'],['playStop','stop'],['playRefresh','refreshWind'],['playStart','startShot'],['playFinish','finishShot'],['playCancel','cancelShot']]) $(a).onclick=()=>{$(b).click();updatePlayQuick()};
+// Keep the recommendation explicitly tied to green centre, not a tapped lay-up.
+function updatePlayQuick(){
+ const visible=atlasTab==='map';
+ playQuick.hidden=!visible;playTrack.hidden=!visible||!caddieEnabled;
+ if(!visible)return;
+ $('playAdvice').hidden=!caddieEnabled;$('playEstimateBox').hidden=!caddieEnabled;
+ const fresh=mode==='demo'||(mode==='live'&&pos&&pos.accuracy<=15&&Date.now()-latestFixTime<15000);
+ const actual=$('distance').textContent;
+ $('playActual').textContent=fresh&&actual!=='--'?actual+' yd':'--';
+ $('playGPS').textContent=mode==='demo'?'Demo · medal tee':fresh?'Live GPS · accuracy '+$('accuracy').textContent:mode==='live'?'Waiting for accurate GPS':'GPS stopped';
+ if(!caddieEnabled)return;
+ $('playEstimate').textContent=fresh&&$('playingDistance').textContent!=='--'?$('playingDistance').textContent+' yd':'--';
+ $('playClub').textContent=fresh?$('clubSuggestion').textContent:'--';
+ $('playAim').textContent=fresh?$('aimAdvice').textContent:'';
+ $('playWind').textContent=$('windSpeed').textContent;
+ $('playWindDetail').textContent=[$('windDirection').textContent,$('windGusts').textContent,$('windEffect').textContent,$('windCross').textContent].filter(Boolean).join(' · ');
+ $('playNote').textContent=fresh?$('caddieNote').textContent:'Accurate GPS or demo required for advice.';
+ $('playShotClub').value=$('shotClub').value;
+ $('playShotClub').disabled=$('shotClub').disabled;
+ for(const [a,b] of [['playStart','startShot'],['playFinish','finishShot'],['playCancel','cancelShot']]) $(a).disabled=$(b).disabled;
+ $('playShotStatus').textContent=$('shotDistance').textContent+' yd · '+$('shotStatus').textContent;
+}
+const v71Screen=updateAtlasScreen;
+updateAtlasScreen=function(){v71Screen();updatePlayQuick()};
+setInterval(updatePlayQuick,500);
+$('mapStartGPS').hidden=true;$('mapDemo').hidden=true;
+document.querySelector('footer').textContent='ATLAS GOLF V7.1 - ALL-IN-ONE PLAYING SCREEN';
+updateAtlasScreen();
+
+</script></body></html>
